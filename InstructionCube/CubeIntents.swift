@@ -9,7 +9,7 @@ struct CubeAddIntent: AppIntent {
     @Parameter(title: "要添加什么", description: "可以写「明天下午3点 写周报 #工作」，每行一项")
     var text: String
     @Parameter(title: "放进哪个分组", description: "填已有分组或新分组名，留空进其他")
-    var group: String?
+    var group: String
     static var parameterSummary: some ParameterSummary {
         Summary("添加待办 \(\.$text) 到 \(\.$group)")
     }
