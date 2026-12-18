@@ -157,7 +157,7 @@ enum CubeStore {
             for t in state.tasks where !catsPresent.contains(t.category) { catsPresent.append(t.category) }
             var panelH: CGFloat = 90 + 80
             for cat in catsPresent { panelH += 84 + CGFloat(state.tasks.filter { $0.category == cat }.count) * 96 + 36 }
-            var y: CGFloat = max(1080, size.height - 400 - panelH) + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
+            var y: CGFloat = 1080 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
             let panelRect = CGRect(x: margin - 40, y: y - 36, width: size.width - (margin - 40) * 2, height: panelH + 36)
             let panelPath = UIBezierPath(roundedRect: panelRect, cornerRadius: 56)
             ctx.cgContext.saveGState()
