@@ -251,11 +251,22 @@ enum CubeStore {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suite)?.appendingPathComponent("cube-bg.jpg")
     }
     static func backgroundImage() -> UIImage? {
+        if let data = defaults?.data(forKey: "cube.bg"), let img = UIImage(data: data) { return img }
         guard let url = backgroundURL(), let data = try? Data(contentsOf: url) else { return nil }
         return UIImage(data: data)
     }
     static func setBackground(_ image: UIImage) -> Bool {
-        guard let url = backgroundURL(), let data = image.jpegData(compressionQuality: 0.9) else { return false }
+        // downscale to wallpaper width to keep storage small
+        let targetW: CGFloat = 1290
+        var img = image
+        if image.size.width > targetW {
+            let scale = targetW / image.size.width
+            let size = CGSize(width: targetW, height: image.size.height * scale)
+            img = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        }
+        guard let data = img.jpegData(compressionQuality: 0.85) else { return false }
+        if let d = defaults { d.set(data, forKey: "cube.bg"); return true }
+        guard let url = backgroundURL() else { return false }
         do { try data.write(to: url); return true } catch { return false }
     }
 
