@@ -53,11 +53,11 @@ struct CubeRefreshIntent: AppIntent {
 struct CubeBackgroundIntent: AppIntent {
     static var title: LocalizedStringResource = "魔方待办·设背景"
     static var description = IntentDescription("把传入的照片设为待办壁纸背景，并返回新壁纸图，后接「设定墙纸」")
-    @Parameter(title: "背景照片", supportedContentTypes: [.image])
+    @Parameter(title: "背景照片")
     var photo: IntentFile
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog {
         var ok = false
-        if let img = UIImage(data: (try? Data(contentsOf: photo.fileURL)) ?? Data()) { ok = CubeStore.setBackground(img) }
+        if let fileURL = photo.fileURL, let data = try? Data(contentsOf: fileURL), let img = UIImage(data: data) { ok = CubeStore.setBackground(img) }
         let url = CubeStore.wallpaperFile() ?? FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
         return .result(value: IntentFile(fileURL: url), dialog: ok ? "背景已换" : "这张图读不了")
     }
