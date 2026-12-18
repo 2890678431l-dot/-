@@ -15,6 +15,11 @@ class ViewController: UIViewController, WKScriptMessageHandler {
         config.websiteDataStore = WKWebsiteDataStore.default()
         let ucc = WKUserContentController()
         ucc.add(self, name: "cube")
+        if let shared = CubeStore.rawJSON() {
+            let script = WKUserScript(source: "window.__cubeShared = \(shared);",
+                                      injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            ucc.addUserScript(script)
+        }
         config.userContentController = ucc
 
         webView = WKWebView(frame: view.bounds, configuration: config)
@@ -41,10 +46,10 @@ class ViewController: UIViewController, WKScriptMessageHandler {
         guard let kind = message.body as? String else { return }
         if kind.hasPrefix("sync:") {
             let json = String(kind.dropFirst(5))
-            if let defaults = UserDefaults(suiteName: "group.com.zhilingmofang.ios") {
-                defaults.set(json, forKey: "cube.tasks")
+            if let data = json.data(using: .utf8),
+               let state = try? JSONDecoder().decode(CubeSharedState.self, from: data) {
+                CubeStore.save(state)
             }
-            WidgetCenter.shared.reloadAllTimelines()
             return
         }
         switch kind {

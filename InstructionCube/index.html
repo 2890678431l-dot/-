@@ -884,17 +884,27 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   }
 
   function loadState() {
+    var local = null;
     try {
       var raw = window.localStorage.getItem(STORE_KEY);
-      if (raw) { var parsed = normalizeState(JSON.parse(raw)); if (parsed) return parsed; }
+      if (raw) { local = normalizeState(JSON.parse(raw)); }
     } catch (e) { memoryFallback = true; }
+    // 快捷指令在锁屏改过的数据通过原生注入，更新的优先
+    try {
+      if (window.__cubeShared) {
+        var shared = normalizeState({ tasks: window.__cubeShared.tasks, updatedAt: window.__cubeShared.updatedAt });
+        if (shared && (!local || (window.__cubeShared.updatedAt || 0) >= (local.updatedAt || 0))) return shared;
+      }
+    } catch (e3) { /* 忽略 */ }
+    if (local) return local;
     var seeded = seedState(new Date());
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify(seeded)); } catch (e2) { memoryFallback = true; }
     return seeded;
   }
   function saveState() {
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { memoryFallback = true; }
-    postNativeDiagnostic('sync:' + JSON.stringify(state.tasks));
+    state.updatedAt = Date.now();
+    postNativeDiagnostic('sync:' + JSON.stringify({ tasks: state.tasks, updatedAt: state.updatedAt }));
   }
   function haptic(kind) {
     if (!state || !state.settings || state.settings.haptics === false) return;
