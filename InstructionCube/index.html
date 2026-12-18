@@ -893,7 +893,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     try {
       if (window.__cubeShared) {
         var shared = normalizeState({ tasks: window.__cubeShared.tasks, updatedAt: window.__cubeShared.updatedAt });
-        if (shared && shared.tasks) { shared.settings = (local && local.settings) || shared.settings; if (window.__cubeShared.catColors) { shared.settings = shared.settings || {}; shared.settings.catColors = window.__cubeShared.catColors; } return shared; }
+        if (shared && shared.tasks) { if (local && local.tasks) { var seen = {}; shared.tasks.forEach(function (t) { seen[t.title + '|' + t.category] = 1; }); local.tasks.forEach(function (t) { if (!seen[t.title + '|' + t.category]) shared.tasks.push(t); }); } shared.settings = (local && local.settings) || shared.settings; if (window.__cubeShared.catColors) { shared.settings = shared.settings || {}; shared.settings.catColors = window.__cubeShared.catColors; } return shared; }
       }
     } catch (e3) { /* 忽略 */ }
     if (local) return local;
