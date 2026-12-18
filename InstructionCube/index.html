@@ -1102,6 +1102,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       '<div class="sheet-kicker">快速记录 · QUICK CAPTURE</div><h2 class="sheet-title" id="sheetTitle">要添加什么？</h2>' +
       '<p class="sheet-sub">可以写「<b>明天下午3点 写周报 #工作</b>」，每行一项。时间和分组，交给魔方自动识别。</p></div></div>' +
       '<div class="input-wrap"><textarea id="addInput" class="write-area" rows="3" maxlength="600" enterkeyhint="enter" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="明天早上 10:30 小组开会 #工作" aria-label="待办内容"></textarea></div>' +
+      '<label class="field-label" for="addCategory">放进哪个分组（可自己打新分组）</label><input id="addCategory" class="text-field" type="text" maxlength="12" autocomplete="off" placeholder="例如 重要">' +
       '<div class="parse-preview" id="parsePreview" aria-live="polite"></div>' +
       '<div class="examples" aria-label="试试这些例子"><span class="examples-label">试一句</span>' +
       '<button class="example-chip" type="button" data-example="明早10:30 小组开会 #工作">明早 10:30 小组开会 #工作</button>' +
@@ -1148,6 +1149,8 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     submit.addEventListener('click', function () {
       var now = new Date();
       var items = P.parseText(input.value, now).filter(function (it) { return it.valid; });
+      var addCat = document.getElementById('addCategory').value.replace(/^[#＃]\s*/, '').trim().slice(0, 12);
+      if (addCat) items.forEach(function (it) { it.category = addCat; });
       if (!items.length) { showToast('请先写下具体要做的事'); haptic('error'); return; }
       var stamp = Date.now();
       items.forEach(function (it, i) {
