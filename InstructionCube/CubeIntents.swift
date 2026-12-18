@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import UIKit
+import UniformTypeIdentifiers
 
 struct CubeAddIntent: AppIntent {
     static var title: LocalizedStringResource = "魔方待办·添加"
@@ -52,7 +53,7 @@ struct CubeRefreshIntent: AppIntent {
 struct CubeBackgroundIntent: AppIntent {
     static var title: LocalizedStringResource = "魔方待办·设背景"
     static var description = IntentDescription("把传入的照片设为待办壁纸背景，并返回新壁纸图，后接「设定墙纸」")
-    @Parameter(title: "背景照片", supportedContentTypes: [.image])
+    @Parameter(title: "背景照片", supportedContentTypes: [.jpeg, .png, .heic, .image])
     var photo: IntentFile
     static var parameterSummary: some ParameterSummary {
         Summary("设背景为 \(\.$photo)")
