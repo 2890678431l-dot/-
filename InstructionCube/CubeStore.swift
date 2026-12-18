@@ -129,11 +129,22 @@ enum CubeStore {
         let state = load()
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { ctx in
-            // background gradient
-            let colors = [UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1).cgColor,
-                          UIColor(red: 0.10, green: 0.08, blue: 0.16, alpha: 1).cgColor]
-            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1])!
-            ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            // background: user photo if set, else gradient
+            if let bg = backgroundImage() {
+                let scale = max(size.width / bg.size.width, size.height / bg.size.height)
+                let w = bg.size.width * scale, h = bg.size.height * scale
+                bg.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+                // dark overlay for readability, stronger at bottom
+                let colors = [UIColor(white: 0, alpha: 0.25).cgColor,
+                              UIColor(white: 0, alpha: 0.72).cgColor]
+                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1])!
+                ctx.cgContext.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height * 0.3), end: CGPoint(x: 0, y: size.height), options: [])
+            } else {
+                let colors = [UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1).cgColor,
+                              UIColor(red: 0.10, green: 0.08, blue: 0.16, alpha: 1).cgColor]
+                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1])!
+                ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
 
             let margin: CGFloat = 90
             var y: CGFloat = 1050 // below lock-screen clock
@@ -234,6 +245,18 @@ enum CubeStore {
             let fs = footer.size(withAttributes: footerAttrs)
             footer.draw(at: CGPoint(x: (size.width - fs.width) / 2, y: size.height - 330), withAttributes: footerAttrs)
         }
+    }
+
+    static func backgroundURL() -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suite)?.appendingPathComponent("cube-bg.jpg")
+    }
+    static func backgroundImage() -> UIImage? {
+        guard let url = backgroundURL(), let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
+    }
+    static func setBackground(_ image: UIImage) -> Bool {
+        guard let url = backgroundURL(), let data = image.jpegData(compressionQuality: 0.9) else { return false }
+        do { try data.write(to: url); return true } catch { return false }
     }
 
     static func wallpaperFile() -> URL? {
