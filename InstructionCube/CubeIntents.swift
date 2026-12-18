@@ -57,7 +57,8 @@ struct CubeBackgroundIntent: AppIntent {
     var photo: IntentFile
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog {
         var ok = false
-        if let fileURL = photo.fileURL, let data = try? Data(contentsOf: fileURL), let img = UIImage(data: data) { ok = CubeStore.setBackground(img) }
+        let data = photo.data
+        if let img = UIImage(data: data) { ok = CubeStore.setBackground(img) }
         let url = CubeStore.wallpaperFile() ?? FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
         return .result(value: IntentFile(fileURL: url), dialog: ok ? "背景已换" : "这张图读不了")
     }
