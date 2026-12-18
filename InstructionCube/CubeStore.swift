@@ -251,7 +251,7 @@ enum CubeStore {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suite)?.appendingPathComponent("cube-bg.jpg")
     }
     static func backgroundImage() -> UIImage? {
-        if let data = defaults?.data(forKey: "cube.bg"), let img = UIImage(data: data) { return img }
+        if let data = UserDefaults(suiteName: suite)?.data(forKey: "cube.bg"), let img = UIImage(data: data) { return img }
         guard let url = backgroundURL(), let data = try? Data(contentsOf: url) else { return nil }
         return UIImage(data: data)
     }
@@ -265,7 +265,7 @@ enum CubeStore {
             img = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         }
         guard let data = img.jpegData(compressionQuality: 0.85) else { return false }
-        if let d = defaults { d.set(data, forKey: "cube.bg"); return true }
+        if let d = UserDefaults(suiteName: suite) { d.set(data, forKey: "cube.bg"); return true }
         guard let url = backgroundURL() else { return false }
         do { try data.write(to: url); return true } catch { return false }
     }
