@@ -135,10 +135,11 @@ enum CubeStore {
                 let w = bg.size.width * scale, h = bg.size.height * scale
                 bg.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
                 // dark overlay for readability, stronger at bottom
-                let colors = [UIColor(white: 0, alpha: 0.25).cgColor,
-                              UIColor(white: 0, alpha: 0.72).cgColor]
-                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1])!
-                ctx.cgContext.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height * 0.3), end: CGPoint(x: 0, y: size.height), options: [])
+                let colors = [UIColor(white: 0, alpha: 0).cgColor,
+                              UIColor(white: 0, alpha: 0.18).cgColor,
+                              UIColor(white: 0, alpha: 0.45).cgColor]
+                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.55, 1])!
+                ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
             } else {
                 let colors = [UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1).cgColor,
                               UIColor(red: 0.10, green: 0.08, blue: 0.16, alpha: 1).cgColor]
@@ -147,7 +148,21 @@ enum CubeStore {
             }
 
             let margin: CGFloat = 90
-            var y: CGFloat = 1050 // below lock-screen clock
+            // glass panel anchored to bottom, above lock-screen buttons
+            let catsPresent = ["工作", "学习", "生活", "运动", "其他"].filter { cat in state.tasks.contains { $0.category == cat } }
+            var panelH: CGFloat = 90 + 80
+            for cat in catsPresent { panelH += 84 + CGFloat(state.tasks.filter { $0.category == cat }.count) * 96 + 36 }
+            var y: CGFloat = max(1080, size.height - 400 - panelH)
+            let panelRect = CGRect(x: margin - 40, y: y - 36, width: size.width - (margin - 40) * 2, height: panelH + 36)
+            let panelPath = UIBezierPath(roundedRect: panelRect, cornerRadius: 56)
+            ctx.cgContext.saveGState()
+            ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 18), blur: 48, color: UIColor(white: 0, alpha: 0.35).cgColor)
+            UIColor(white: 1, alpha: 0.16).setFill()
+            panelPath.fill()
+            ctx.cgContext.restoreGState()
+            UIColor(white: 1, alpha: 0.38).setStroke()
+            panelPath.lineWidth = 2.5
+            panelPath.stroke()
             let df = DateFormatter()
             df.locale = Locale(identifier: "zh_CN")
             df.dateFormat = "M月d日 EEEE"
@@ -243,7 +258,7 @@ enum CubeStore {
                 .font: UIFont.systemFont(ofSize: 40),
                 .foregroundColor: UIColor(white: 1, alpha: 0.55)]
             let fs = footer.size(withAttributes: footerAttrs)
-            footer.draw(at: CGPoint(x: (size.width - fs.width) / 2, y: size.height - 330), withAttributes: footerAttrs)
+            footer.draw(at: CGPoint(x: (size.width - fs.width) / 2, y: y + 6), withAttributes: footerAttrs)
         }
     }
 
