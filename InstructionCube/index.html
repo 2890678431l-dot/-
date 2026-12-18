@@ -893,7 +893,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     try {
       if (window.__cubeShared) {
         var shared = normalizeState({ tasks: window.__cubeShared.tasks, updatedAt: window.__cubeShared.updatedAt });
-        if (shared && (!local || (window.__cubeShared.updatedAt || 0) >= (local.updatedAt || 0))) return shared;
+        if (shared && shared.tasks) { shared.settings = (local && local.settings) || shared.settings; if (window.__cubeShared.catColors) { shared.settings = shared.settings || {}; shared.settings.catColors = window.__cubeShared.catColors; } return shared; }
       }
     } catch (e3) { /* 忽略 */ }
     if (local) return local;
@@ -904,7 +904,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   function saveState() {
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { memoryFallback = true; }
     state.updatedAt = Date.now();
-    postNativeDiagnostic('sync:' + JSON.stringify({ tasks: state.tasks, updatedAt: state.updatedAt }));
+    postNativeDiagnostic('sync:' + JSON.stringify({ tasks: state.tasks, updatedAt: state.updatedAt, catColors: (state.settings && state.settings.catColors) || {} }));
   }
   function haptic(kind) {
     if (!state || !state.settings || state.settings.haptics === false) return;
@@ -1123,7 +1123,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       }
       var html2 = '';
       items.forEach(function (item) {
-        var color = P.colorForCategory(item.category);
+        var color = (state.settings && state.settings.catColors && state.settings.catColors[item.category]) || P.colorForCategory(item.category);
         if (!item.valid) {
           html2 += '<div class="preview-item" style="--c:' + color + '"><span class="pi-dot"></span><span class="pi-invalid">还需要写下具体要做的事</span></div>';
           return;
@@ -1258,8 +1258,12 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     var task = findTask(id); if (!task) return;
     ui.editingId = id;
     var categories = ['工作', '学习', '生活', '运动', '其他'];
+    state.tasks.forEach(function (t) { if (categories.indexOf(t.category) < 0) categories.push(t.category); });
+    var swatches = ['#ff6274','#5292ff','#ffb34d','#30d6a5','#a98bff','#ff8b6b','#35cfd4','#e987f2','#f0c85a','#8ed86f'].map(function (hex) {
+      return '<button class="cat-pick" type="button" data-color="' + hex + '" style="--c:' + hex + '"><i></i></button>';
+    }).join('');
     var picks = categories.map(function (c) {
-      return '<button class="cat-pick' + (task.category === c ? ' is-active' : '') + '" type="button" data-cat="' + c + '" style="--c:' + P.colorForCategory(c) + '"><i></i>' + c + '</button>';
+      return '<button class="cat-pick' + (task.category === c ? ' is-active' : '') + '" type="button" data-cat="' + c + '" style="--c:' + ((state.settings && state.settings.catColors && state.settings.catColors[c]) || P.colorForCategory(c)) + '"><i></i>' + c + '</button>';
     }).join('');
     var html = '<div class="grabber"></div><div class="sheet-head"><div class="sheet-badge badge-violet">' + ICON.cube + '</div><div class="sheet-head-copy"><div class="sheet-kicker">调整指令 · EDIT</div><h2 class="sheet-title" id="sheetTitle">编辑事项</h2><p class="sheet-sub">改一个字，或把它安排到更合适的时间。</p></div><button class="icon-close" id="editClose" type="button" aria-label="关闭">' + ICON.close + '</button></div>' +
       '<label class="field-label" for="editTitle">要做什么</label><input id="editTitle" class="text-field" type="text" maxlength="120" autocomplete="off" value="' + esc(task.title) + '">' +
@@ -1278,6 +1282,10 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       btn.addEventListener('click', function () { categoryInput.value = btn.dataset.cat; syncPicks(); haptic('selection'); });
     });
     categoryInput.addEventListener('input', syncPicks);
+    var pickedColor = null;
+    Array.prototype.forEach.call(document.querySelectorAll('#colorPicks [data-color]'), function (btn) {
+      btn.addEventListener('click', function () { pickedColor = btn.dataset.color; haptic('selection'); showToast('已选颜色，保存生效'); });
+    });
     document.getElementById('editClose').addEventListener('click', closeOverlay);
     document.getElementById('editCancel').addEventListener('click', closeOverlay);
     document.getElementById('editDelete').addEventListener('click', function () {
@@ -1293,6 +1301,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       if (!dueInput.value) newDue = null;
       else { var parsed = new Date(dueInput.value); if (isNaN(parsed.getTime())) { showToast('时间格式无法识别'); haptic('error'); dueInput.focus(); return; } newDue = parsed.toISOString(); }
       target.title = newTitle.slice(0, 120); target.category = newCategory; target.due = newDue;
+      if (pickedColor) { state.settings = state.settings || {}; state.settings.catColors = state.settings.catColors || {}; state.settings.catColors[newCategory] = pickedColor; }
       state.updatedAt = Date.now(); saveState(); closeOverlay(); render(); haptic('success'); showToast('已保存修改');
     });
   }
@@ -1358,7 +1367,6 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { syncViewport(); render(); } });
 
   state = loadState();
-  saveState();
   render({ keepScroll: true });
   syncViewport();
   setInterval(function () {

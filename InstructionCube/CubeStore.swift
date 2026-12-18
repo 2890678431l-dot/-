@@ -15,6 +15,7 @@ struct CubeTaskItem: Codable {
 struct CubeSharedState: Codable {
     var tasks: [CubeTaskItem]
     var updatedAt: Double
+    var catColors: [String: String]? = nil
 }
 
 enum CubeStore {
@@ -59,7 +60,7 @@ enum CubeStore {
     }
 
     // Parse lines like "明天早上10:30小组开会#工作"
-    static func parseAndAdd(_ text: String) -> Int {
+    static func parseAndAdd(_ text: String, group: String? = nil) -> Int {
         var state = load()
         var added = 0
         let lines = text.split(whereSeparator: { $0 == "\n" || $0 == "；" || $0 == ";" })
@@ -71,7 +72,9 @@ enum CubeStore {
                 category = String(line[hashRange.upperBound...]).trimmingCharacters(in: .whitespaces)
                 line = String(line[..<hashRange.lowerBound]).trimmingCharacters(in: .whitespaces)
                 if category.isEmpty { category = "其他" }
+            if let g = group?.trimmingCharacters(in: .whitespaces), !g.isEmpty { category = g }
             }
+            if !line.contains("#"), let g = group?.trimmingCharacters(in: .whitespaces), !g.isEmpty { category = g }
             var due: Date? = nil
             let cal = Calendar.current
             var dayOffset = 0
@@ -150,7 +153,8 @@ enum CubeStore {
 
             let margin: CGFloat = 90 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetX") ?? 0)
             // glass panel anchored to bottom, above lock-screen buttons
-            let catsPresent = ["工作", "学习", "生活", "运动", "其他"].filter { cat in state.tasks.contains { $0.category == cat } }
+            var catsPresent: [String] = []
+            for t in state.tasks where !catsPresent.contains(t.category) { catsPresent.append(t.category) }
             var panelH: CGFloat = 90 + 80
             for cat in catsPresent { panelH += 84 + CGFloat(state.tasks.filter { $0.category == cat }.count) * 96 + 36 }
             var y: CGFloat = max(1080, size.height - 400 - panelH) + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
@@ -178,7 +182,7 @@ enum CubeStore {
             right.draw(at: CGPoint(x: size.width - margin - rightSize.width, y: y), withAttributes: headerAttrs)
             y += 90
 
-            let categories = ["工作", "学习", "生活", "运动", "其他"]
+            let categories = catsPresent
             let catColors: [String: UIColor] = [
                 "工作": UIColor(red: 1, green: 0.42, blue: 0.42, alpha: 1),
                 "学习": UIColor(red: 0.35, green: 0.65, blue: 1, alpha: 1),
@@ -196,7 +200,13 @@ enum CubeStore {
                 if items.isEmpty { continue }
                 if y > size.height - 420 { break }
                 let done = items.filter { $0.completed }.count
-                let color = catColors[cat] ?? .white
+                let color: UIColor = {
+                    if let hex = state.catColors?[cat], let c = UIColor(hex: hex) { return c }
+                    if let c = catColors[cat] { return c }
+                    let extra: [UIColor] = [.systemOrange, .systemTeal, .systemPurple, .systemYellow, .systemIndigo, .systemGreen]
+                    var h = 0; for u in cat.unicodeScalars { h = (h * 31 + Int(u.value)) & 0x7fffffff }
+                    return extra[h % extra.count]
+                }()
                 // category dot + name + progress
                 ctx.cgContext.setFillColor(color.cgColor)
                 ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 16, width: 22, height: 22))
@@ -291,5 +301,14 @@ enum CubeStore {
         guard let data = img.pngData() else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
         do { try data.write(to: url); return url } catch { return nil }
+    }
+}
+
+extension UIColor {
+    convenience init?(hex: String) {
+        var t = hex.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("#") { t.removeFirst() }
+        guard t.count == 6, let v = UInt64(t, radix: 16) else { return nil }
+        self.init(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
     }
 }
