@@ -4,7 +4,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct CubeAddIntent: AppIntent {
-    static var title: LocalizedStringResource = "魔方待办·添加"
+    static var title: LocalizedStringResource = "羊羊待办·添加"
     static var description = IntentDescription("添加待办并返回锁屏壁纸图，后接「设定墙纸」动作")
     @Parameter(title: "要添加什么", description: "可以写「明天下午3点 写周报 #工作」，每行一项")
     var text: String
@@ -25,7 +25,7 @@ struct PendingOptions: DynamicOptionsProvider {
 }
 
 struct CubeCheckIntent: AppIntent {
-    static var title: LocalizedStringResource = "魔方待办·勾选"
+    static var title: LocalizedStringResource = "羊羊待办·勾选"
     static var description = IntentDescription("勾选完成一项并返回锁屏壁纸图，后接「设定墙纸」动作")
     @Parameter(title: "完成哪一项", optionsProvider: PendingOptions())
     var taskTitle: String
@@ -40,7 +40,7 @@ struct CubeCheckIntent: AppIntent {
 }
 
 struct CubePendingIntent: AppIntent {
-    static var title: LocalizedStringResource = "魔方待办·待办列表"
+    static var title: LocalizedStringResource = "羊羊待办·待办列表"
     static var description = IntentDescription("返回未完成待办标题列表，配合「从列表中选取」用")
     func perform() async throws -> some IntentResult & ReturnsValue<[String]> {
         .result(value: CubeStore.pendingTitles())
@@ -48,7 +48,7 @@ struct CubePendingIntent: AppIntent {
 }
 
 struct CubeRefreshIntent: AppIntent {
-    static var title: LocalizedStringResource = "魔方待办·刷新"
+    static var title: LocalizedStringResource = "羊羊待办·刷新"
     static var description = IntentDescription("返回最新锁屏壁纸图，后接「设定墙纸」动作")
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
         let url = CubeStore.wallpaperFile() ?? FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
@@ -57,7 +57,7 @@ struct CubeRefreshIntent: AppIntent {
 }
 
 struct CubeBackgroundIntent: AppIntent {
-    static var title: LocalizedStringResource = "魔方待办·设背景"
+    static var title: LocalizedStringResource = "羊羊待办·设背景"
     static var description = IntentDescription("把传入的照片设为待办壁纸背景，并返回新壁纸图，后接「设定墙纸」")
     @Parameter(title: "背景照片")
     var photo: IntentFile
@@ -71,7 +71,7 @@ struct CubeBackgroundIntent: AppIntent {
 }
 
 struct CubePositionIntent: AppIntent {
-    static var title: LocalizedStringResource = "魔方待办·位置"
+    static var title: LocalizedStringResource = "羊羊待办·位置"
     static var description = IntentDescription("调节清单位置，上下负数往上正数往下，左右负数往左正数往右，单位像素，返回新壁纸图")
     @Parameter(title: "上下") var offsetY: Double
     @Parameter(title: "左右") var offsetX: Double
@@ -86,7 +86,7 @@ struct CubePositionIntent: AppIntent {
 
 struct CubeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: CubeAddIntent(), phrases: ["用\(.applicationName)添加待办"], shortTitle: "魔方待办·添加", systemImageName: "pencil")
-        AppShortcut(intent: CubeRefreshIntent(), phrases: ["用\(.applicationName)刷新待办"], shortTitle: "魔方待办·刷新", systemImageName: "arrow.clockwise")
+        AppShortcut(intent: CubeAddIntent(), phrases: ["用\(.applicationName)添加待办"], shortTitle: "羊羊待办·添加", systemImageName: "pencil")
+        AppShortcut(intent: CubeRefreshIntent(), phrases: ["用\(.applicationName)刷新待办"], shortTitle: "羊羊待办·刷新", systemImageName: "arrow.clockwise")
     }
 }
