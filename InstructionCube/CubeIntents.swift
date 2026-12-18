@@ -64,6 +64,20 @@ struct CubeBackgroundIntent: AppIntent {
     }
 }
 
+struct CubePositionIntent: AppIntent {
+    static var title: LocalizedStringResource = "魔方待办·位置"
+    static var description = IntentDescription("调节清单位置，上下负数往上正数往下，左右负数往左正数往右，单位像素，返回新壁纸图")
+    @Parameter(title: "上下") var offsetY: Double
+    @Parameter(title: "左右") var offsetX: Double
+    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog {
+        let d = UserDefaults(suiteName: CubeStore.suite)
+        d?.set(offsetY, forKey: "cube.offsetY")
+        d?.set(offsetX, forKey: "cube.offsetX")
+        let url = CubeStore.wallpaperFile() ?? FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
+        return .result(value: IntentFile(fileURL: url), dialog: "位置已调")
+    }
+}
+
 struct CubeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CubeAddIntent(), phrases: ["用\(.applicationName)添加待办"], shortTitle: "魔方待办·添加", systemImageName: "pencil")

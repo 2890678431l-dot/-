@@ -147,12 +147,12 @@ enum CubeStore {
                 ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
             }
 
-            let margin: CGFloat = 90
+            let margin: CGFloat = 90 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetX") ?? 0)
             // glass panel anchored to bottom, above lock-screen buttons
             let catsPresent = ["工作", "学习", "生活", "运动", "其他"].filter { cat in state.tasks.contains { $0.category == cat } }
             var panelH: CGFloat = 90 + 80
             for cat in catsPresent { panelH += 84 + CGFloat(state.tasks.filter { $0.category == cat }.count) * 96 + 36 }
-            var y: CGFloat = max(1080, size.height - 400 - panelH)
+            var y: CGFloat = max(1080, size.height - 400 - panelH) + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
             let panelRect = CGRect(x: margin - 40, y: y - 36, width: size.width - (margin - 40) * 2, height: panelH + 36)
             let panelPath = UIBezierPath(roundedRect: panelRect, cornerRadius: 56)
             ctx.cgContext.saveGState()
