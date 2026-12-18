@@ -112,7 +112,8 @@ enum CubeStore {
 
     static func toggle(title: String) -> Bool {
         var state = load()
-        guard let idx = state.tasks.firstIndex(where: { $0.title == title && !$0.completed }) else { return false }
+        let key = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let idx = state.tasks.firstIndex(where: { !$0.completed && ($0.title == key || key.contains($0.title) || $0.title.contains(key)) }) else { return false }
         state.tasks[idx].completed = true
         state.tasks[idx].completedAt = ISO8601DateFormatter().string(from: Date())
         save(state)
