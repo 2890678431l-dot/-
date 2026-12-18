@@ -18,10 +18,14 @@ struct CubeAddIntent: AppIntent {
     }
 }
 
+struct PendingOptions: DynamicOptionsProvider {
+    func results() async throws -> [String] { CubeStore.pendingTitles() }
+}
+
 struct CubeCheckIntent: AppIntent {
     static var title: LocalizedStringResource = "魔方待办·勾选"
     static var description = IntentDescription("勾选完成一项并返回锁屏壁纸图，后接「设定墙纸」动作")
-    @Parameter(title: "完成哪一项")
+    @Parameter(title: "完成哪一项", optionsProvider: PendingOptions())
     var taskTitle: String
     static var parameterSummary: some ParameterSummary {
         Summary("勾选 \(\.$taskTitle)")
