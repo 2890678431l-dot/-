@@ -894,6 +894,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   }
   function saveState() {
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { memoryFallback = true; }
+    postNativeDiagnostic('sync:' + JSON.stringify(state.tasks));
   }
   function haptic(kind) {
     if (!state || !state.settings || state.settings.haptics === false) return;
@@ -1347,6 +1348,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { syncViewport(); render(); } });
 
   state = loadState();
+  saveState();
   render({ keepScroll: true });
   syncViewport();
   setInterval(function () {

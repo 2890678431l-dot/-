@@ -11,6 +11,8 @@
 		A1B2C3D4E5F6000000000014 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000008 /* ViewController.swift */; };
 		A1B2C3D4E5F6000000000015 /* index.html in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000010 /* index.html */; };
 		A1B2C3D4E5F6000000000016 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000011 /* Assets.xcassets */; };
+		B1B2C3D4E5F6000000000001 /* CubeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000011 /* CubeWidget.swift */; };
+		B1B2C3D4E5F6000000000002 /* CubeWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000010 /* CubeWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -21,10 +23,36 @@
 		A1B2C3D4E5F6000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000010 /* index.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = index.html; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000010 /* CubeWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CubeWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1B2C3D4E5F6000000000011 /* CubeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeWidget.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000013 /* CubeWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CubeWidget.entitlements; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000014 /* InstructionCube.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = InstructionCube.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B1B2C3D4E5F6000000000020 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B1B2C3D4E5F6000000000002 /* CubeWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A1B2C3D4E5F6000000000019 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1B2C3D4E5F6000000000021 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -38,7 +66,9 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F6000000000005 /* InstructionCube */,
+				B1B2C3D4E5F6000000000015 /* CubeWidget */,
 				A1B2C3D4E5F6000000000003 /* InstructionCube.app */,
+				B1B2C3D4E5F6000000000010 /* CubeWidget.appex */,
 			);
 			sourceTree = "<group>";
 		};
@@ -51,8 +81,19 @@
 				A1B2C3D4E5F6000000000010 /* index.html */,
 				A1B2C3D4E5F6000000000011 /* Assets.xcassets */,
 				A1B2C3D4E5F6000000000009 /* Info.plist */,
+				B1B2C3D4E5F6000000000014 /* InstructionCube.entitlements */,
 			);
 			path = .;
+			sourceTree = "<group>";
+		};
+		B1B2C3D4E5F6000000000015 /* CubeWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B1B2C3D4E5F6000000000011 /* CubeWidget.swift */,
+				B1B2C3D4E5F6000000000012 /* Info.plist */,
+				B1B2C3D4E5F6000000000013 /* CubeWidget.entitlements */,
+			);
+			path = ../CubeWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -65,15 +106,34 @@
 				A1B2C3D4E5F6000000000017 /* Sources */,
 				A1B2C3D4E5F6000000000019 /* Frameworks */,
 				A1B2C3D4E5F6000000000018 /* Resources */,
+				B1B2C3D4E5F6000000000020 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B1B2C3D4E5F6000000000030 /* PBXTargetDependency */,
 			);
 			name = InstructionCube;
 			productName = InstructionCube;
 			productReference = A1B2C3D4E5F6000000000003 /* InstructionCube.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B1B2C3D4E5F6000000000016 /* CubeWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1B2C3D4E5F6000000000025 /* Build configuration list for PBXNativeTarget "CubeWidget" */;
+			buildPhases = (
+				B1B2C3D4E5F6000000000022 /* Sources */,
+				B1B2C3D4E5F6000000000021 /* Frameworks */,
+				B1B2C3D4E5F6000000000023 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CubeWidget;
+			productName = CubeWidget;
+			productReference = B1B2C3D4E5F6000000000010 /* CubeWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -86,6 +146,9 @@
 				LastUpgradeCheck = 1500;
 				TargetAttributes = {
 					A1B2C3D4E5F6000000000002 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					B1B2C3D4E5F6000000000016 = {
 						CreatedOnToolsVersion = 15.0;
 					};
 				};
@@ -104,6 +167,7 @@
 			projectRoot = "";
 			targets = (
 				A1B2C3D4E5F6000000000002 /* InstructionCube */,
+				B1B2C3D4E5F6000000000016 /* CubeWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -115,6 +179,13 @@
 			files = (
 				A1B2C3D4E5F6000000000015 /* index.html in Resources */,
 				A1B2C3D4E5F6000000000016 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1B2C3D4E5F6000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -131,7 +202,33 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1B2C3D4E5F6000000000022 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1B2C3D4E5F6000000000001 /* CubeWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		B1B2C3D4E5F6000000000031 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F6000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B1B2C3D4E5F6000000000016;
+			remoteInfo = CubeWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		B1B2C3D4E5F6000000000030 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B1B2C3D4E5F6000000000016 /* CubeWidget */;
+			targetProxy = B1B2C3D4E5F6000000000031 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A1B2C3D4E5F6000000000020 /* Debug */ = {
@@ -182,13 +279,14 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = InstructionCube.entitlements;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -204,15 +302,64 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = InstructionCube.entitlements;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		B1B2C3D4E5F6000000000026 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ../CubeWidget/CubeWidget.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../CubeWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios.CubeWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B1B2C3D4E5F6000000000027 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ../CubeWidget/CubeWidget.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../CubeWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios.CubeWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -235,6 +382,15 @@
 			buildConfigurations = (
 				A1B2C3D4E5F6000000000022 /* Debug */,
 				A1B2C3D4E5F6000000000023 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1B2C3D4E5F6000000000025 /* Build configuration list for PBXNativeTarget "CubeWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1B2C3D4E5F6000000000026 /* Debug */,
+				B1B2C3D4E5F6000000000027 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

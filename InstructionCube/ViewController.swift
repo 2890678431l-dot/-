@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import WidgetKit
 
 class ViewController: UIViewController, WKScriptMessageHandler {
     private var webView: WKWebView!
@@ -38,6 +39,14 @@ class ViewController: UIViewController, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
         guard let kind = message.body as? String else { return }
+        if kind.hasPrefix("sync:") {
+            let json = String(kind.dropFirst(5))
+            if let defaults = UserDefaults(suiteName: "group.com.zhilingmofang.ios") {
+                defaults.set(json, forKey: "cube.tasks")
+            }
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
         switch kind {
         case "success":
             let g = UINotificationFeedbackGenerator(); g.prepare(); g.notificationOccurred(.success)
