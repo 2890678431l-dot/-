@@ -48,7 +48,7 @@ struct CubeWidgetView: View {
         switch family {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Text("指令魔方 · 还有 \(entry.pending.count) 项")
+                Text("羊羊指令 · 还有 \(entry.pending.count) 项")
                     .font(.caption2).fontWeight(.semibold)
                 ForEach(Array(entry.pending.prefix(2).enumerated()), id: \.offset) { _, task in
                     Text("○ \(task.title)").font(.caption).lineLimit(1)
@@ -67,11 +67,11 @@ struct CubeWidgetView: View {
                 }
             }
         case .accessoryInline:
-            Text("指令魔方 还有 \(entry.pending.count) 项")
+            Text("羊羊指令 还有 \(entry.pending.count) 项")
         default:
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("指令魔方").font(.headline)
+                    Text("羊羊指令").font(.headline)
                     Spacer()
                     Text("还有 \(entry.pending.count) 项").font(.caption).foregroundColor(.secondary)
                 }
@@ -106,7 +106,7 @@ struct CubeWidget: Widget {
                 CubeWidgetView(entry: entry)
             }
         }
-        .configurationDisplayName("指令魔方")
+        .configurationDisplayName("羊羊指令")
         .description("在锁屏和桌面看待办")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .systemSmall, .systemMedium])
     }
