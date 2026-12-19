@@ -2,8 +2,22 @@ import UIKit
 import WebKit
 import WidgetKit
 
-class ViewController: UIViewController, WKScriptMessageHandler {
-    private var webView: WKWebView!
+class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
+    private(set) var webView: WKWebView!
+    var onTabSync: ((String) -> Void)?
+    private var pageLoaded = false
+    private var pendingPage: String?
+
+    // Native tab bar asks the page to switch.
+    func switchPage(_ page: String) {
+        guard pageLoaded else { pendingPage = page; return }
+        webView.evaluateJavaScript("window.switchTab && window.switchTab('\(page)')", completionHandler: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pageLoaded = true
+        if let page = pendingPage { pendingPage = nil; switchPage(page) }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -37,6 +51,7 @@ class ViewController: UIViewController, WKScriptMessageHandler {
         webView.scrollView.showsVerticalScrollIndicator = false
         webView.scrollView.showsHorizontalScrollIndicator = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.navigationDelegate = self
         view.addSubview(webView)
 
         if let url = Bundle.main.url(forResource: "index", withExtension: "html"),
@@ -49,6 +64,7 @@ class ViewController: UIViewController, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
         guard let kind = message.body as? String else { return }
+        if kind.hasPrefix("tab:") { onTabSync?(String(kind.dropFirst(4))); return }
         if kind.hasPrefix("sync:") {
             let json = String(kind.dropFirst(5))
             if let data = json.data(using: .utf8),
@@ -73,3 +89,58 @@ class ViewController: UIViewController, WKScriptMessageHandler {
         }
     }
 }
+
+
+// MARK: - Native tab bar (system Liquid Glass on iOS 26, standard tab bar before)
+class RootTabController: UITabBarController, UITabBarControllerDelegate {
+    private let webVC = ViewController()
+    private let pages = ["discover", "calendar", "tasks", "notes", "mine"]
+    private var syncingFromJS = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        delegate = self
+        let bg = UIColor(red: 1.0, green: 0.96, blue: 0.97, alpha: 1)
+        view.backgroundColor = bg
+
+        let titles = ["发现", "日历", "任务", "便签", "我的"]
+        let symbols = ["safari", "calendar", "checkmark.circle", "note.text", "person.crop.circle"]
+        viewControllers = pages.enumerated().map { i, _ in
+            let vc = UIViewController()
+            vc.view.backgroundColor = bg
+            vc.tabBarItem = UITabBarItem(title: titles[i], image: UIImage(systemName: symbols[i]), tag: i)
+            return vc
+        }
+        // No custom background/appearance: let the system draw the bar
+        // (Liquid Glass floating bar on iOS 26, translucent blur before).
+        tabBar.tintColor = UIColor(red: 0.17, green: 0.14, blue: 0.22, alpha: 1)
+        tabBar.unselectedItemTintColor = UIColor(red: 0.55, green: 0.52, blue: 0.60, alpha: 1)
+
+        webVC.onTabSync = { [weak self] page in
+            guard let self, let idx = self.pages.firstIndex(of: page), idx != self.selectedIndex else { return }
+            self.syncingFromJS = true
+            self.selectedIndex = idx
+            self.attachWebView()
+            self.syncingFromJS = false
+        }
+        _ = webVC.view // force web view creation
+        attachWebView()
+    }
+
+    private func attachWebView() {
+        guard let host = selectedViewController?.view, let web = webVC.webView else { return }
+        if web.superview !== host {
+            web.removeFromSuperview()
+            web.frame = host.bounds
+            web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.addSubview(web)
+        }
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        attachWebView()
+        if !syncingFromJS { webVC.switchPage(pages[selectedIndex]) }
+    }
+
+}
+

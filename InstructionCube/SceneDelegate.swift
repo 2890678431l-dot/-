@@ -7,7 +7,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = ViewController()
+        window.rootViewController = RootTabController()
         window.backgroundColor = UIColor(red: 0.047, green: 0.059, blue: 0.090, alpha: 1)
         self.window = window
         window.makeKeyAndVisible()
