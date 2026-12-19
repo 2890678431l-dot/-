@@ -452,6 +452,13 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 .switch-row .sw-copy small{font-size:11.5px;color:rgba(24,37,60,.52);line-height:1.45;display:block;margin-top:1px}
 .switch{flex:none;width:46px;height:28px;border-radius:99px;background:rgba(23,35,62,.18);position:relative;transition:background .2s}
 .switch::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:left .2s}
+.size-row{padding:11px 12px;border-radius:15px;background:rgba(255,255,255,.45);border:1px solid rgba(23,35,62,.055);margin-bottom:7px}
+.size-row .size-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.size-row b{font-size:14px;color:#1c263b}
+.size-row .size-val{font-size:14px;font-weight:700;color:#2e71f2}
+.size-row small{font-size:11.5px;color:rgba(24,37,60,.52);line-height:1.45;display:block;margin-top:1px}
+.size-row input[type=range]{width:100%;margin:10px 0 2px;accent-color:#2e71f2}
+.size-row .size-ends{display:flex;justify-content:space-between;font-size:11px;color:rgba(24,37,60,.45)}
 .switch-row.is-on .switch{background:#2e71f2}
 .switch-row.is-on .switch::after{left:21px}
 .cd-row{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:15px;background:rgba(255,255,255,.45);border:1px solid rgba(23,35,62,.055);margin-bottom:7px}
@@ -926,7 +933,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 
   var P = window.CubeParser;
   var STORE_KEY = 'zhiling-mofang.state.v1';
-  var VERSION = '1.7.1';
+  var VERSION = '1.7.2';
   var MIN = 60000;
   function postNativeDiagnostic(text) {
     try {
@@ -1009,6 +1016,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     if (['classic','week','month','timeline','cards'].indexOf(st.lockStyle) < 0) st.lockStyle = 'classic';
     ['cardToday','cardWeek','cardCountdown','cardStats','showCompleted','glassBorder'].forEach(function(k){ if (st[k] !== false) st[k] = true; });
     if ([0,3,5,8].indexOf(st.perGroupLimit) < 0) st.perGroupLimit = 0;
+    ['borderWidth','borderScale'].forEach(function(k){ var v = parseInt(st[k], 10); st[k] = isNaN(v) ? 100 : Math.min(110, Math.max(80, Math.round(v / 5) * 5)); });
     out.countdowns = [];
     if (Array.isArray(raw.countdowns)) raw.countdowns.forEach(function(c){
       if (c && typeof c.name === 'string' && c.name.trim() && typeof c.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.date))
@@ -1040,8 +1048,8 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     // 快捷指令在锁屏改过的数据通过原生注入，更新的优先
     try {
       if (window.__cubeShared) {
-        var shared = normalizeState({ tasks: window.__cubeShared.tasks, updatedAt: window.__cubeShared.updatedAt, countdowns: window.__cubeShared.countdowns, settings: { lockStyle: window.__cubeShared.lockStyle, cardToday: window.__cubeShared.cardToday, cardWeek: window.__cubeShared.cardWeek, cardCountdown: window.__cubeShared.cardCountdown, cardStats: window.__cubeShared.cardStats, showCompleted: window.__cubeShared.showCompleted, perGroupLimit: window.__cubeShared.perGroupLimit, glassBorder: window.__cubeShared.glassBorder } });
-        if (shared && shared.tasks) { if (local && local.tasks) { var seen = {}; shared.tasks.forEach(function (t) { seen[t.title + '|' + t.category] = 1; }); local.tasks.forEach(function (t) { if (!seen[t.title + '|' + t.category]) shared.tasks.push(t); }); } if (local && local.settings) { var ls = local.settings, ss = shared.settings; shared.settings = ls; ['lockStyle','cardToday','cardWeek','cardCountdown','cardStats','showCompleted','perGroupLimit','glassBorder'].forEach(function(k){ if (window.__cubeShared[k] !== undefined && window.__cubeShared[k] !== null) shared.settings[k] = ss[k]; }); } if ((!shared.countdowns || !shared.countdowns.length) && local && local.countdowns) shared.countdowns = local.countdowns; if (window.__cubeShared.catColors) { shared.settings = shared.settings || {}; shared.settings.catColors = window.__cubeShared.catColors; } return shared; }
+        var shared = normalizeState({ tasks: window.__cubeShared.tasks, updatedAt: window.__cubeShared.updatedAt, countdowns: window.__cubeShared.countdowns, settings: { lockStyle: window.__cubeShared.lockStyle, cardToday: window.__cubeShared.cardToday, cardWeek: window.__cubeShared.cardWeek, cardCountdown: window.__cubeShared.cardCountdown, cardStats: window.__cubeShared.cardStats, showCompleted: window.__cubeShared.showCompleted, perGroupLimit: window.__cubeShared.perGroupLimit, glassBorder: window.__cubeShared.glassBorder, borderWidth: window.__cubeShared.borderWidth, borderScale: window.__cubeShared.borderScale } });
+        if (shared && shared.tasks) { if (local && local.tasks) { var seen = {}; shared.tasks.forEach(function (t) { seen[t.title + '|' + t.category] = 1; }); local.tasks.forEach(function (t) { if (!seen[t.title + '|' + t.category]) shared.tasks.push(t); }); } if (local && local.settings) { var ls = local.settings, ss = shared.settings; shared.settings = ls; ['lockStyle','cardToday','cardWeek','cardCountdown','cardStats','showCompleted','perGroupLimit','glassBorder','borderWidth','borderScale'].forEach(function(k){ if (window.__cubeShared[k] !== undefined && window.__cubeShared[k] !== null) shared.settings[k] = ss[k]; }); } if ((!shared.countdowns || !shared.countdowns.length) && local && local.countdowns) shared.countdowns = local.countdowns; if (window.__cubeShared.catColors) { shared.settings = shared.settings || {}; shared.settings.catColors = window.__cubeShared.catColors; } return shared; }
       }
     } catch (e3) { /* 忽略 */ }
     if (local) return local;
@@ -1052,7 +1060,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   function saveState() {
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { memoryFallback = true; }
     state.updatedAt = Date.now();
-    var st2 = state.settings || {}; postNativeDiagnostic('sync:' + JSON.stringify({ tasks: state.tasks, updatedAt: state.updatedAt, catColors: st2.catColors || {}, countdowns: state.countdowns || [], lockStyle: st2.lockStyle || 'classic', cardToday: st2.cardToday !== false, cardWeek: st2.cardWeek !== false, cardCountdown: st2.cardCountdown !== false, cardStats: st2.cardStats !== false, showCompleted: st2.showCompleted !== false, perGroupLimit: st2.perGroupLimit || 0, glassBorder: st2.glassBorder !== false }));
+    var st2 = state.settings || {}; postNativeDiagnostic('sync:' + JSON.stringify({ tasks: state.tasks, updatedAt: state.updatedAt, catColors: st2.catColors || {}, countdowns: state.countdowns || [], lockStyle: st2.lockStyle || 'classic', cardToday: st2.cardToday !== false, cardWeek: st2.cardWeek !== false, cardCountdown: st2.cardCountdown !== false, cardStats: st2.cardStats !== false, showCompleted: st2.showCompleted !== false, perGroupLimit: st2.perGroupLimit || 0, glassBorder: st2.glassBorder !== false, borderWidth: st2.borderWidth || 100, borderScale: st2.borderScale || 100 }));
   }
   function haptic(kind) {
     if (!state || !state.settings || state.settings.haptics === false) return;
@@ -1662,6 +1670,10 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       var on = st[key] !== false;
       return '<button class="switch-row' + (on ? ' is-on' : '') + '" type="button" data-switch="' + key + '" aria-pressed="' + on + '"><span class="sw-copy"><b>' + title + '</b><small>' + sub + '</small></span><span class="switch"></span></button>';
     }
+    function sizeRow(key, title, sub) {
+      var v = st[key] || 100;
+      return '<div class="size-row"><div class="size-head"><b>' + title + '</b><span class="size-val" id="val-' + key + '">' + v + '%</span></div><small>' + sub + '</small><input type="range" min="80" max="110" step="5" value="' + v + '" data-size="' + key + '" aria-label="' + title + '"><div class="size-ends"><span>80% 小</span><span>100% 默认</span><span>110% 大</span></div></div>';
+    }
     var cdRows = (state.countdowns || []).slice().sort(function(a,b){ return countdownDays(a.date, now) - countdownDays(b.date, now); }).map(function(c){
       return '<div class="cd-row"><span class="cd-name">' + esc(c.name) + '</span><span class="cd-date">' + esc(c.date) + '</span><span class="cd-days">' + esc(countdownText(c, now)) + '</span><button class="cd-del" type="button" data-cd-del="' + esc(c.id) + '" aria-label="删除倒数日">×</button></div>';
     }).join('') || '<p class="guide-note">还没有倒数日。加一个发工资、过年、生日，锁屏上天天能看到还剩几天。</p>';
@@ -1670,7 +1682,10 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       themes.map(function(t){ return '<button class="theme-opt' + ((st.lockStyle||'classic')===t[0]?' is-active':'') + '" type="button" data-theme="' + t[0] + '"><span class="theme-prev">' + prevBars[t[0]] + '</span><span>' + t[1] + '</span><small>' + t[2] + '</small></button>'; }).join('') +
       '</div></div>' +
       '<div class="set-sec"><h3>边框</h3><p>液态玻璃边框是半透明玻璃卡加亮边描边；关掉就是纯文字直接印在壁纸上（带阴影保证看得清）。对所有主题生效。</p>' +
-      switchRow('glassBorder','液态玻璃边框','关掉＝纯文字印在壁纸上') + '</div>' +
+      switchRow('glassBorder','液态玻璃边框','关掉＝纯文字印在壁纸上') +
+      sizeRow('borderWidth','边框宽度','框左右变宽变窄；纯文字时是文字区域宽度') +
+      sizeRow('borderScale','整体缩放','框和文字一起放大缩小，调太大可能贴边') +
+      '<p>拖滑杆调大小，100% 是默认。改完运行一次锁屏刷新快捷指令看效果；位置还用原来的调位置快捷指令，两个不冲突、叠加生效。</p></div>' +
       '<div class="set-sec"><h3>锁屏卡片拼搭</h3><p>选锁屏上显示哪些卡。经典主题按开关拼；其他主题至少显示倒数日和完成统计。</p>' +
       switchRow('cardToday','今日待办','今天要做的事') +
       switchRow('cardWeek','本周安排','未来 7 天已排的安排') +
@@ -1712,6 +1727,15 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
         st.perGroupLimit = parseInt(btn.dataset.limit, 10); saveState(); haptic('selection');
         Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-limit]'), function(b){ b.classList.toggle('is-active', b === btn); });
       });
+    });
+    Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-size]'), function(input){
+      input.addEventListener('input', function(){
+        st[input.dataset.size] = parseInt(input.value, 10);
+        var lab = document.getElementById('val-' + input.dataset.size);
+        if (lab) lab.textContent = input.value + '%';
+        saveState();
+      });
+      input.addEventListener('change', function(){ haptic('selection'); showToast('大小已改，刷新锁屏生效'); });
     });
     Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-cd-del]'), function(btn){
       btn.addEventListener('click', function(){

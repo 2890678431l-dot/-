@@ -38,6 +38,8 @@ struct CubeSharedState: Codable {
     var showCompleted: Bool? = nil
     var perGroupLimit: Int? = nil
     var glassBorder: Bool? = nil
+    var borderWidth: Int? = nil // 边框宽度百分比 80-110，默认 100
+    var borderScale: Int? = nil // 整体缩放百分比 80-110，默认 100
 }
 
 enum CubeStore {
@@ -382,9 +384,20 @@ enum CubeStore {
                 // 纯文字模式：文字阴影保证在照片上可读
                 ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 4), blur: 14, color: UIColor(white: 0, alpha: 0.65).cgColor)
             }
-            let margin: CGFloat = 90 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetX") ?? 0)
+            // 边框大小：宽度百分比控制左右边距（框/文字区域宽窄），缩放百分比控制整体大小；
+            // 调位置快捷指令的偏移照常叠加。纯文字模式同样生效（控制文字区域宽度和字号缩放）。
+            let widthPct = CGFloat(min(max(state.borderWidth ?? 100, 80), 110)) / 100
+            let contentW = min((size.width - 180) * widthPct, size.width - 60)
+            let margin: CGFloat = (size.width - contentW) / 2 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetX") ?? 0)
             let top: CGFloat = 1080 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
             let bottom: CGFloat = size.height - 400
+            let scalePct = CGFloat(min(max(state.borderScale ?? 100, 80), 110)) / 100
+            if scalePct != 1 {
+                // 以内容区顶部中心为锚点整体缩放（框、文字一起），背景图不受影响
+                ctx.cgContext.translateBy(x: size.width / 2, y: top)
+                ctx.cgContext.scaleBy(x: scalePct, y: scalePct)
+                ctx.cgContext.translateBy(x: -size.width / 2, y: -top)
+            }
             switch state.lockStyle ?? "classic" {
             case "week": drawWeek(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
             case "month": drawMonth(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
@@ -664,8 +677,13 @@ enum CubeStore {
             let x = margin + CGFloat(i) * (colW + colGap)
             let isToday = cal.isDate(day, inSameDayAs: today)
             if isToday {
-                let hl = UIBezierPath(roundedRect: CGRect(x: x - 6, y: top - 12, width: colW + 12, height: gridH + 24), cornerRadius: 28)
-                UIColor(white: 1, alpha: glass ? 0.20 : 0.14).setFill()
+                // 高亮列只包住今天实际内容（星期头+今天的彩色块），不拉长条；
+                // 纯文字模式更收紧、更淡，只起标记作用
+                let todayRows = min(weekDayTasks[i].count, 4)
+                let hlH: CGFloat = 140 + (todayRows > 0 ? CGFloat(todayRows) * 104 + CGFloat(todayRows - 1) * 12 : 0) + (weekDayTasks[i].count > 4 ? 52 : 0)
+                let pad: CGFloat = glass ? 12 : 6
+                let hl = UIBezierPath(roundedRect: CGRect(x: x - 6, y: top - pad, width: colW + 12, height: hlH + pad * 2), cornerRadius: 28)
+                UIColor(white: 1, alpha: glass ? 0.20 : 0.10).setFill()
                 hl.fill()
             }
             drawText(wdNames[i], x: x, y: top, width: colW,
@@ -728,27 +746,27 @@ enum CubeStore {
         let lead = (cal.component(.weekday, from: first) + 5) % 7
         let rows = Int(ceil(Double(lead + daysInMonth) / 7.0))
         let cellW = (size.width - margin * 2) / 7
-        let cellH: CGFloat = 132
-        let gridH = CGFloat(rows) * cellH + 170
+        let cellH: CGFloat = 106
+        let gridH = CGFloat(rows) * cellH + 156
         drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 60), glass: glass)
         let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
         drawText(monthNames[cal.component(.month, from: now) - 1], x: margin, y: top, width: size.width - margin * 2,
-                 font: UIFont(name: "Georgia-Italic", size: 84) ?? UIFont.systemFont(ofSize: 84, weight: .semibold),
+                 font: UIFont(name: "Georgia-Italic", size: 76) ?? UIFont.systemFont(ofSize: 76, weight: .semibold),
                  color: .white, align: .center)
         let wd = ["M", "T", "W", "T", "F", "S", "S"]
         for i in 0..<7 {
-            drawText(wd[i], x: margin + CGFloat(i) * cellW, y: top + 118, width: cellW,
+            drawText(wd[i], x: margin + CGFloat(i) * cellW, y: top + 104, width: cellW,
                      font: UIFont.systemFont(ofSize: 34, weight: .medium), color: UIColor(white: 1, alpha: 0.55), align: .center)
         }
         for d in 1...daysInMonth {
             let idx = lead + d - 1
             let col = idx % 7, row = idx / 7
             let x = margin + CGFloat(col) * cellW
-            let y = top + 180 + CGFloat(row) * cellH
+            let y = top + 156 + CGFloat(row) * cellH
             let isToday = d == cal.component(.day, from: now)
             if isToday {
                 ctx.cgContext.setFillColor(UIColor(red: 1, green: 0.8, blue: 0.25, alpha: 1).cgColor)
-                ctx.cgContext.fillEllipse(in: CGRect(x: x + cellW / 2 - 44, y: y - 6, width: 88, height: 88))
+                ctx.cgContext.fillEllipse(in: CGRect(x: x + cellW / 2 - 40, y: y - 4, width: 80, height: 80))
             }
             drawText("\(d)", x: x, y: y + 8, width: cellW,
                      font: UIFont.systemFont(ofSize: 50, weight: isToday ? .bold : .medium),
@@ -761,39 +779,51 @@ enum CubeStore {
             for (j, t) in dayTasks.prefix(3).enumerated() {
                 let dotX = x + cellW / 2 + CGFloat(j - min(dayTasks.count, 3) / 2) * 26 - 8
                 ctx.cgContext.setFillColor(catColor(state, t.category).cgColor)
-                ctx.cgContext.fillEllipse(in: CGRect(x: dotX, y: y + 92, width: 16, height: 16))
+                ctx.cgContext.fillEllipse(in: CGRect(x: dotX, y: y + 76, width: 15, height: 15))
             }
         }
-        var y = top + gridH + 90
-        let todayTasks = sortedTasks(state.tasks.filter { isVisibleToday($0) && !$0.completed })
+        var y = top + gridH + 64
+        // 底部预留：倒数日/统计行 + 本年进度块，分行排布不重叠
+        let cdCount = (state.cardCountdown ?? true) ? countdownItems(state).count : 0
+        let extrasH = CGFloat(cdCount) * 76 + ((state.cardStats ?? true) ? 70 : 0)
+        let yearH: CGFloat = 150
+        let listBottom = bottom - yearH - extrasH - 24
+        let todayTasks = sortedTasks(state.tasks.filter { isVisibleToday($0) && ((state.showCompleted ?? true) || !$0.completed) })
         if state.cardToday ?? true {
-            for task in todayTasks.prefix(4) {
-                if y > bottom - 260 { break }
+            var shown = min(todayTasks.count, 5)
+            while shown > 0 && y + CGFloat(shown) * 80 + (todayTasks.count > shown ? 56 : 0) > listBottom { shown -= 1 }
+            for task in todayTasks.prefix(shown) {
                 drawTaskRow(ctx: ctx, state: state, task: task, x: margin, y: y, width: size.width - margin * 2)
-                y += 96
+                y += 80
+            }
+            if todayTasks.count > shown {
+                drawText("另有 \(todayTasks.count - shown) 项", x: margin + 90, y: y, width: 600,
+                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.55))
+                y += 56
             }
         }
-        y = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 6, bottom: bottom - 120)
-        // 本年进度
+        y = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 6, bottom: bottom - yearH - 10)
+        // 本年进度（固定在底部，与上方统计行分开）
         let year = cal.component(.year, from: now)
         let yearStart = cal.date(from: DateComponents(year: year, month: 1, day: 1)) ?? today
         let nextYear = cal.date(from: DateComponents(year: year + 1, month: 1, day: 1)) ?? today
         let totalDays = max(cal.dateComponents([.day], from: yearStart, to: nextYear).day ?? 365, 1)
         let passed = cal.dateComponents([.day], from: yearStart, to: today).day ?? 0
         let pct = Int(Double(passed) / Double(totalDays) * 100)
-        let barY = min(max(y + 16, bottom - 150), bottom - 90)
-        drawText("\(year)", x: margin, y: barY - 64, width: 300,
+        let labelY = max(y + 18, bottom - yearH)
+        let barY = labelY + 66
+        drawText("\(year)", x: margin, y: labelY, width: 300,
                  font: UIFont.systemFont(ofSize: 44, weight: .bold), color: .white)
-        drawText("\(pct)%", x: size.width - margin - 300, y: barY - 64, width: 300,
+        drawText("\(pct)%", x: size.width - margin - 300, y: labelY, width: 300,
                  font: UIFont.systemFont(ofSize: 44, weight: .bold), color: .white, align: .right)
         let barW = size.width - margin * 2
         let bgPath = UIBezierPath(roundedRect: CGRect(x: margin, y: barY, width: barW, height: 8), cornerRadius: 4)
         UIColor(white: 1, alpha: 0.3).setFill(); bgPath.fill()
         let fgPath = UIBezierPath(roundedRect: CGRect(x: margin, y: barY, width: barW * CGFloat(pct) / 100, height: 8), cornerRadius: 4)
         UIColor.white.setFill(); fgPath.fill()
-        drawText("本年已过 \(pct)%", x: margin, y: barY + 22, width: 500,
+        drawText("本年已过 \(pct)%", x: margin, y: barY + 20, width: 500,
                  font: UIFont.systemFont(ofSize: 36), color: UIColor(white: 1, alpha: 0.65))
-        drawText("剩余 \(totalDays - passed) 天", x: size.width - margin - 500, y: barY + 22, width: 500,
+        drawText("剩余 \(totalDays - passed) 天", x: size.width - margin - 500, y: barY + 20, width: 500,
                  font: UIFont.systemFont(ofSize: 36), color: UIColor(white: 1, alpha: 0.65), align: .right)
     }
 
@@ -864,7 +894,8 @@ enum CubeStore {
             drawText(entry.task.title, x: cardX, y: y + 2, width: cardW - 10,
                      font: UIFont.systemFont(ofSize: 52, weight: .semibold), color: UIColor(white: 1, alpha: alpha))
             let cat = entry.task.category
-            drawText("◷ \(timeLabel(entry.task))  ·  \(cat)", x: cardX, y: y + 70, width: cardW - 10,
+            let tl = timeLabel(entry.task)
+            drawText(tl.isEmpty ? "全天 · \(cat)" : "◷ \(tl)  ·  \(cat)", x: cardX, y: y + 70, width: cardW - 10,
                      font: UIFont.systemFont(ofSize: 38), color: UIColor(white: 1, alpha: 0.6))
             y += 138
         }
