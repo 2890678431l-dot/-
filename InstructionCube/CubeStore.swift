@@ -532,7 +532,7 @@ enum CubeStore {
         }) : []
         let weekShown = Array(weekTasks.prefix(5))
 
-        var panelH: CGFloat = 90 + 70
+        var panelH: CGFloat = 90
         panelH += CGFloat(cds.count) * 76
         if state.cardToday ?? true {
             for cat in cats {
@@ -543,7 +543,8 @@ enum CubeStore {
             if cats.isEmpty { panelH += 96 }
         }
         if !weekShown.isEmpty { panelH += 84 + CGFloat(weekShown.count) * 84 + (weekTasks.count > weekShown.count ? 60 : 0) + 20 }
-        if state.cardStats ?? true { panelH += 70 }
+        // 统计行文字高约 61 + 底部留白 30；无统计时只留底部留白
+        panelH += (state.cardStats ?? true) ? 91 : 30
         let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
                                height: min(panelH + 36, bottom - top + 60))
         drawPanel(ctx: ctx, rect: panelRect, glass: glass)
@@ -644,8 +645,18 @@ enum CubeStore {
         let monday = cal.date(byAdding: .day, value: -((cal.component(.weekday, from: today) + 5) % 7), to: today) ?? today
         let colGap: CGFloat = 14
         let colW = (size.width - margin * 2 - colGap * 6) / 7
-        let gridH: CGFloat = 620
-        let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 120)
+        // 按实际内容算高度：星期头 140 + 最多彩色块行数（每块 104 + 间距 12）+「+N」行
+        let weekDayTasks: [[CubeTaskItem]] = (0..<7).map { i in
+            guard let day = cal.date(byAdding: .day, value: i, to: monday) else { return [] }
+            return sortedTasks(state.tasks.filter {
+                guard let d = dueDate($0) else { return false }
+                return cal.isDate(d, inSameDayAs: day)
+            })
+        }
+        let blockRows = weekDayTasks.map { min($0.count, 4) }.max() ?? 0
+        let hasMore = weekDayTasks.contains { $0.count > 4 }
+        let gridH: CGFloat = 140 + (blockRows > 0 ? CGFloat(blockRows) * 104 + CGFloat(blockRows - 1) * 12 : 0) + (hasMore ? 52 : 0)
+        let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 72)
         drawPanel(ctx: ctx, rect: panelRect, glass: glass)
         let wdNames = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
         for i in 0..<7 {
@@ -653,7 +664,7 @@ enum CubeStore {
             let x = margin + CGFloat(i) * (colW + colGap)
             let isToday = cal.isDate(day, inSameDayAs: today)
             if isToday {
-                let hl = UIBezierPath(roundedRect: CGRect(x: x - 6, y: top - 12, width: colW + 12, height: gridH + 60), cornerRadius: 28)
+                let hl = UIBezierPath(roundedRect: CGRect(x: x - 6, y: top - 12, width: colW + 12, height: gridH + 24), cornerRadius: 28)
                 UIColor(white: 1, alpha: glass ? 0.20 : 0.14).setFill()
                 hl.fill()
             }
@@ -663,10 +674,7 @@ enum CubeStore {
             drawText("\(cal.component(.day, from: day))", x: x, y: top + 48, width: colW,
                      font: UIFont.systemFont(ofSize: 52, weight: .bold),
                      color: isToday ? UIColor(red: 1, green: 0.85, blue: 0.4, alpha: 1) : .white, align: .center)
-            let dayTasks = sortedTasks(state.tasks.filter {
-                guard let d = dueDate($0) else { return false }
-                return cal.isDate(d, inSameDayAs: day)
-            })
+            let dayTasks = weekDayTasks[i]
             var by = top + 140
             for task in dayTasks.prefix(4) {
                 let blockH: CGFloat = 104
@@ -685,7 +693,7 @@ enum CubeStore {
                          font: UIFont.systemFont(ofSize: 32, weight: .semibold), color: UIColor(white: 1, alpha: 0.7), align: .center)
             }
         }
-        var y = top + gridH + 130
+        var y = top + gridH + 80
         let todayTasks = sortedTasks(state.tasks.filter { isVisibleToday($0) && ((state.showCompleted ?? true) || !$0.completed) })
         if state.cardToday ?? true {
             for task in todayTasks.prefix(6) {
@@ -814,7 +822,9 @@ enum CubeStore {
         }
         let maxRows = 9
         let shown = Array(entries.prefix(maxRows))
-        let panelH = 190 + CGFloat(shown.count) * 138 + (entries.count > maxRows ? 70 : 0)
+        // 内容：标题区 190 + 每行 138（卡片高 124）+「另有 N 条」70 + 底部留白 36
+        let panelH = 190 + CGFloat(shown.count) * 138 + (entries.count > maxRows ? 70 : 0) + 36
+        let panelBottom = top - 36 + min(panelH, bottom - top + 40)
         drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
                                          height: min(panelH, bottom - top + 40)), glass: glass)
         drawText("任务日程", x: margin, y: top, width: size.width - margin * 2,
@@ -863,7 +873,7 @@ enum CubeStore {
                      font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6), align: .center)
             y += 70
         }
-        _ = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 16, bottom: bottom)
+        _ = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: max(y + 16, panelBottom + 36), bottom: bottom)
     }
 
     // MARK: 分组卡片
@@ -894,10 +904,10 @@ enum CubeStore {
             var cats: [String] = []
             for t in visible where !cats.contains(t.category) { cats.append(t.category) }
             if cats.isEmpty {
-                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 210), glass: glass)
-                drawText("今天没有待办，休息一下", x: margin, y: y + 40, width: size.width - margin * 2,
+                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 180), glass: glass)
+                drawText("今天没有待办，休息一下", x: margin, y: y + 28, width: size.width - margin * 2,
                          font: UIFont.systemFont(ofSize: 52, weight: .medium), color: UIColor(white: 1, alpha: 0.85), align: .center)
-                y += 240
+                y += 200
             }
             for cat in cats {
                 if y > bottom - 220 { break }
