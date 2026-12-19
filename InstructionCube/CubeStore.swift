@@ -46,6 +46,8 @@ struct CubeSharedState: Codable {
     var glassBorder: Bool? = nil
     var borderWidth: Int? = nil // 边框宽度百分比 80-110，默认 100
     var borderScale: Int? = nil // 整体缩放百分比 80-110，默认 100
+    var fontScale: Int? = nil // 待办字体大小百分比 85-130，默认 100
+    var fontColor: String? = nil // 待办字体颜色 #RRGGBB，nil/default 锁屏默认白色
     var notes: [CubeNote]? = nil
     var lockNoteId: String? = nil
     var cardNote: Bool? = nil
@@ -574,6 +576,25 @@ enum CubeStore {
         (text as NSString).draw(in: CGRect(x: x, y: y, width: width, height: font.pointSize * 1.45), withAttributes: attrs)
     }
 
+    // 待办字体大小（85%-130%）：锁屏五种主题的待办文字与行高一起缩放，面板高度随之计算
+    static func fontScale(_ state: CubeSharedState) -> CGFloat {
+        CGFloat(min(max(state.fontScale ?? 100, 85), 130)) / 100
+    }
+    static func scaled(_ state: CubeSharedState, _ value: CGFloat) -> CGFloat { value * fontScale(state) }
+    static func taskFont(_ state: CubeSharedState, _ size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        UIFont.systemFont(ofSize: size * fontScale(state), weight: weight)
+    }
+    // 待办字体颜色：默认白色；自定义时按所选颜色，次要文字用透明度区分
+    static func taskColor(_ state: CubeSharedState, alpha: CGFloat = 1) -> UIColor {
+        guard let hex = state.fontColor, hex.hasPrefix("#"), hex.count == 7,
+              let v = UInt32(hex.dropFirst(), radix: 16) else {
+            return UIColor(white: 1, alpha: alpha)
+        }
+        return UIColor(red: CGFloat((v >> 16) & 0xFF) / 255,
+                       green: CGFloat((v >> 8) & 0xFF) / 255,
+                       blue: CGFloat(v & 0xFF) / 255, alpha: alpha)
+    }
+
     static func timeLabel(_ task: CubeTaskItem) -> String {
         guard let due = dueDate(task) else { return "" }
         let f = DateFormatter(); f.dateFormat = "HH:mm"
@@ -584,20 +605,23 @@ enum CubeStore {
                             x: CGFloat, y: CGFloat, width: CGFloat, showDate: Bool = false) {
         let color = catColor(state, task.category)
         let alpha: CGFloat = task.completed ? 0.4 : 0.95
-        let circleRect = CGRect(x: x, y: y + 8, width: 52, height: 52)
+        let f = fontScale(state)
+        let circleD = 52 * f
+        let circleRect = CGRect(x: x, y: y + 8 * f, width: circleD, height: circleD)
         if task.completed {
             ctx.cgContext.setFillColor(color.withAlphaComponent(0.85).cgColor)
             ctx.cgContext.fillEllipse(in: circleRect)
-            drawText("✓", x: circleRect.minX, y: circleRect.minY + 2, width: 52,
-                     font: UIFont.systemFont(ofSize: 40, weight: .bold), color: .white, align: .center)
+            drawText("✓", x: circleRect.minX, y: circleRect.minY + 2 * f, width: circleD,
+                     font: taskFont(state, 40, weight: .bold), color: .white, align: .center)
         } else {
             ctx.cgContext.setStrokeColor(color.cgColor)
-            ctx.cgContext.setLineWidth(5)
+            ctx.cgContext.setLineWidth(5 * f)
             ctx.cgContext.strokeEllipse(in: circleRect.insetBy(dx: 3, dy: 3))
         }
         let title = (task.priority == "high" && !task.completed) ? "● " + task.title : task.title
-        drawText(title, x: x + 90, y: y, width: width - 90 - 250,
-                 font: UIFont.systemFont(ofSize: 54, weight: .medium), color: UIColor(white: 1, alpha: alpha))
+        let timeW = 250 * f
+        drawText(title, x: x + 90 * f, y: y, width: width - 90 * f - timeW,
+                 font: taskFont(state, 54, weight: .medium), color: taskColor(state, alpha: alpha))
         if let due = dueDate(task) {
             let f = DateFormatter(); f.dateFormat = "HH:mm"
             var label = f.string(from: due)
@@ -608,8 +632,8 @@ enum CubeStore {
                 let d2 = DateFormatter(); d2.dateFormat = "M月d日"
                 label = d2.string(from: due) + " " + label
             }
-            drawText(label, x: x + width - 250, y: y + 8, width: 250,
-                     font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.55), align: .right)
+            drawText(label, x: x + width - timeW, y: y + 8 * f, width: timeW,
+                     font: taskFont(state, 42), color: taskColor(state, alpha: 0.55), align: .right)
         }
     }
 
@@ -623,7 +647,7 @@ enum CubeStore {
         guard let t = lockNoteText(state) else { return }
         let oneLine = t.replacingOccurrences(of: "\n", with: " ")
         drawText("📝 " + oneLine, x: margin, y: y, width: width,
-                 font: UIFont.systemFont(ofSize: 46, weight: .medium),
+                 font: taskFont(state, 46, weight: .medium),
                  color: UIColor(red: 1, green: 0.93, blue: 0.75, alpha: 0.97))
     }
 
@@ -631,28 +655,29 @@ enum CubeStore {
     static func drawExtras(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
                            margin: CGFloat, y: CGFloat, bottom: CGFloat) -> CGFloat {
         var y = y
-        if lockNoteText(state) != nil && y <= bottom - 70 {
+        let f = fontScale(state)
+        if lockNoteText(state) != nil && y <= bottom - 70 * f {
             drawNoteLine(state: state, margin: margin, y: y, width: size.width - margin * 2)
-            y += 80
+            y += 80 * f
         }
         if state.cardCountdown ?? true {
             for item in countdownItems(state) {
-                if y > bottom - 70 { break }
+                if y > bottom - 70 * f { break }
                 drawText("◷ \(item.name)", x: margin, y: y, width: 640,
-                         font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 0.95))
+                         font: taskFont(state, 46, weight: .semibold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 0.95))
                 drawText(countdownLabel(item.days), x: size.width - margin - 400, y: y, width: 400,
-                         font: UIFont.systemFont(ofSize: 46, weight: .bold), color: .white, align: .right)
-                y += 76
+                         font: taskFont(state, 46, weight: .bold), color: .white, align: .right)
+                y += 76 * f
             }
         }
         if state.cardStats ?? true {
-            if y <= bottom - 60 {
+            if y <= bottom - 60 * f {
                 let visible = state.tasks.filter { isVisibleToday($0) }
                 let done = visible.filter { $0.completed }.count
                 let rate = visible.isEmpty ? 100 : Int(Double(done) / Double(visible.count) * 100)
                 drawText("今日已完成 \(done)/\(visible.count) · \(rate)%", x: margin, y: y, width: size.width - margin * 2,
-                         font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.65), align: .center)
-                y += 70
+                         font: taskFont(state, 42), color: taskColor(state, alpha: 0.65), align: .center)
+                y += 70 * f
             }
         }
         return y
@@ -661,6 +686,7 @@ enum CubeStore {
     // MARK: 经典卡片（卡片拼搭：倒数日 / 今日待办 / 本周安排 / 统计）
     static func drawClassic(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
                             margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let f = fontScale(state)
         let showDone = state.showCompleted ?? true
         let limit = state.perGroupLimit ?? 0
         let visible = state.tasks.filter { isVisibleToday($0) && (showDone || !$0.completed) }
@@ -677,19 +703,19 @@ enum CubeStore {
         let weekShown = Array(weekTasks.prefix(5))
 
         var panelH: CGFloat = 90
-        panelH += CGFloat(cds.count) * 76
-        if lockNoteText(state) != nil { panelH += 80 }
+        panelH += CGFloat(cds.count) * 76 * f
+        if lockNoteText(state) != nil { panelH += 80 * f }
         if state.cardToday ?? true {
             for cat in cats {
                 let n = visible.filter { $0.category == cat }.count
                 let shown = limit > 0 ? min(n, limit) : n
-                panelH += 84 + CGFloat(shown) * 96 + (shown < n ? 60 : 0) + 36
+                panelH += 84 * f + CGFloat(shown) * 96 * f + (shown < n ? 60 * f : 0) + 36
             }
-            if cats.isEmpty { panelH += 96 }
+            if cats.isEmpty { panelH += 96 * f }
         }
-        if !weekShown.isEmpty { panelH += 84 + CGFloat(weekShown.count) * 84 + (weekTasks.count > weekShown.count ? 60 : 0) + 20 }
+        if !weekShown.isEmpty { panelH += 84 * f + CGFloat(weekShown.count) * 84 * f + (weekTasks.count > weekShown.count ? 60 * f : 0) + 20 }
         // 统计行文字高约 61 + 底部留白 30；无统计时只留底部留白
-        panelH += (state.cardStats ?? true) ? 91 : 30
+        panelH += (state.cardStats ?? true) ? 61 * f + 30 : 30
         let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
                                height: min(panelH + 36, bottom - top + 60))
         drawPanel(ctx: ctx, rect: panelRect, glass: glass)
@@ -697,80 +723,80 @@ enum CubeStore {
         var y = top
         let df = DateFormatter(); df.locale = Locale(identifier: "zh_CN"); df.dateFormat = "M月d日 EEEE"
         drawText(df.string(from: Date()), x: margin, y: y, width: 700,
-                 font: UIFont.systemFont(ofSize: 44, weight: .medium), color: UIColor(white: 1, alpha: 0.75))
+                 font: taskFont(state, 44, weight: .medium), color: taskColor(state, alpha: 0.75))
         let pending = visible.filter { !$0.completed }.count
         drawText("还有 \(pending) 项", x: size.width - margin - 400, y: y, width: 400,
-                 font: UIFont.systemFont(ofSize: 44, weight: .medium), color: UIColor(white: 1, alpha: 0.75), align: .right)
+                 font: taskFont(state, 44, weight: .medium), color: taskColor(state, alpha: 0.75), align: .right)
         y += 90
 
         for item in cds {
-            if y > bottom - 70 { break }
+            if y > bottom - 70 * f { break }
             drawText("◷ \(item.name)", x: margin, y: y, width: 640,
-                     font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 0.95))
+                     font: taskFont(state, 46, weight: .semibold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 0.95))
             drawText(countdownLabel(item.days), x: size.width - margin - 400, y: y, width: 400,
-                     font: UIFont.systemFont(ofSize: 46, weight: .bold), color: .white, align: .right)
-            y += 76
+                     font: taskFont(state, 46, weight: .bold), color: .white, align: .right)
+            y += 76 * f
         }
 
-        if lockNoteText(state) != nil && y <= bottom - 70 {
+        if lockNoteText(state) != nil && y <= bottom - 70 * f {
             drawNoteLine(state: state, margin: margin, y: y, width: size.width - margin * 2)
-            y += 80
+            y += 80 * f
         }
         if state.cardToday ?? true {
             if cats.isEmpty {
                 drawText("今天没有待办，休息一下", x: margin, y: y, width: size.width - margin * 2,
-                         font: UIFont.systemFont(ofSize: 50, weight: .medium), color: UIColor(white: 1, alpha: 0.8), align: .center)
-                y += 96
+                         font: taskFont(state, 50, weight: .medium), color: taskColor(state, alpha: 0.8), align: .center)
+                y += 96 * f
             }
             for cat in cats {
-                if y > bottom - 160 { break }
+                if y > bottom - 160 * f { break }
                 let items = sortedTasks(visible.filter { $0.category == cat })
                 let shown = limit > 0 ? Array(items.prefix(limit)) : items
                 let color = catColor(state, cat)
                 ctx.cgContext.setFillColor(color.cgColor)
-                ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 16, width: 22, height: 22))
-                drawText(cat, x: margin + 44, y: y, width: 600,
-                         font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(white: 1, alpha: 0.9))
+                ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 16 * f, width: 22 * f, height: 22 * f))
+                drawText(cat, x: margin + 44 * f, y: y, width: 600,
+                         font: taskFont(state, 46, weight: .semibold), color: taskColor(state, alpha: 0.9))
                 let done = items.filter { $0.completed }.count
-                drawText("\(done)/\(items.count)", x: size.width - margin - 300, y: y + 4, width: 300,
-                         font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.6), align: .right)
-                y += 84
+                drawText("\(done)/\(items.count)", x: size.width - margin - 300, y: y + 4 * f, width: 300,
+                         font: taskFont(state, 42), color: taskColor(state, alpha: 0.6), align: .right)
+                y += 84 * f
                 for task in shown {
-                    if y > bottom - 90 { break }
+                    if y > bottom - 90 * f { break }
                     drawTaskRow(ctx: ctx, state: state, task: task, x: margin, y: y, width: size.width - margin * 2)
-                    y += 96
+                    y += 96 * f
                 }
                 if shown.count < items.count {
-                    drawText("另有 \(items.count - shown.count) 项", x: margin + 90, y: y, width: 600,
-                             font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.5))
-                    y += 60
+                    drawText("另有 \(items.count - shown.count) 项", x: margin + 90 * f, y: y, width: 600,
+                             font: taskFont(state, 40), color: taskColor(state, alpha: 0.5))
+                    y += 60 * f
                 }
                 y += 36
             }
         }
 
-        if !weekShown.isEmpty && y <= bottom - 160 {
+        if !weekShown.isEmpty && y <= bottom - 160 * f {
             drawText("本周安排", x: margin, y: y, width: 600,
-                     font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(red: 0.49, green: 0.91, blue: 0.76, alpha: 0.95))
-            y += 84
+                     font: taskFont(state, 46, weight: .semibold), color: taskColor(state, alpha: 0.95))
+            y += 84 * f
             let wd = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
             for task in weekShown {
-                if y > bottom - 80 { break }
+                if y > bottom - 80 * f { break }
                 var label = ""
                 if let d = dueDate(task) {
                     let f = DateFormatter(); f.dateFormat = "M月d日"
                     label = wd[cal.component(.weekday, from: d) - 1] + " " + f.string(from: d)
                 }
-                drawText(label, x: margin, y: y + 4, width: 300,
-                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6))
-                drawText(task.title, x: margin + 320, y: y, width: size.width - margin * 2 - 320,
-                         font: UIFont.systemFont(ofSize: 48, weight: .medium), color: UIColor(white: 1, alpha: 0.92))
-                y += 84
+                drawText(label, x: margin, y: y + 4 * f, width: 300,
+                         font: taskFont(state, 40), color: taskColor(state, alpha: 0.6))
+                drawText(task.title, x: margin + 320 * f, y: y, width: size.width - margin * 2 - 320 * f,
+                         font: taskFont(state, 48, weight: .medium), color: taskColor(state, alpha: 0.92))
+                y += 84 * f
             }
             if weekTasks.count > weekShown.count {
-                drawText("另有 \(weekTasks.count - weekShown.count) 项", x: margin + 320, y: y, width: 600,
-                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.5))
-                y += 60
+                drawText("另有 \(weekTasks.count - weekShown.count) 项", x: margin + 320 * f, y: y, width: 600,
+                         font: taskFont(state, 40), color: taskColor(state, alpha: 0.5))
+                y += 60 * f
             }
             y += 20
         }
@@ -779,9 +805,9 @@ enum CubeStore {
             let allVisible = state.tasks.filter { isVisibleToday($0) }
             let done = allVisible.filter { $0.completed }.count
             let rate = allVisible.isEmpty ? 100 : Int(Double(done) / Double(allVisible.count) * 100)
-            if y <= bottom - 50 {
+            if y <= bottom - 50 * f {
                 drawText("今日已完成 \(done)/\(allVisible.count) · \(rate)%", x: margin, y: y, width: size.width - margin * 2,
-                         font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.6), align: .center)
+                         font: taskFont(state, 42), color: taskColor(state, alpha: 0.6), align: .center)
             }
         }
     }
@@ -789,6 +815,7 @@ enum CubeStore {
     // MARK: 周视图
     static func drawWeek(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
                          margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let f = fontScale(state)
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         let monday = cal.date(byAdding: .day, value: -((cal.component(.weekday, from: today) + 5) % 7), to: today) ?? today
@@ -804,7 +831,7 @@ enum CubeStore {
         }
         let blockRows = weekDayTasks.map { min($0.count, 4) }.max() ?? 0
         let hasMore = weekDayTasks.contains { $0.count > 4 }
-        let gridH: CGFloat = 140 + (blockRows > 0 ? CGFloat(blockRows) * 104 + CGFloat(blockRows - 1) * 12 : 0) + (hasMore ? 52 : 0)
+        let gridH: CGFloat = 140 * f + (blockRows > 0 ? CGFloat(blockRows) * 104 * f + CGFloat(blockRows - 1) * 12 : 0) + (hasMore ? 52 * f : 0)
         let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 72)
         drawPanel(ctx: ctx, rect: panelRect, glass: glass)
         let wdNames = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
@@ -816,56 +843,56 @@ enum CubeStore {
                 // 高亮列只包住今天实际内容（星期头+今天的彩色块），不拉长条；
                 // 纯文字模式更收紧、更淡，只起标记作用
                 let todayRows = min(weekDayTasks[i].count, 4)
-                let hlH: CGFloat = 140 + (todayRows > 0 ? CGFloat(todayRows) * 104 + CGFloat(todayRows - 1) * 12 : 0) + (weekDayTasks[i].count > 4 ? 52 : 0)
+                let hlH: CGFloat = 140 * f + (todayRows > 0 ? CGFloat(todayRows) * 104 * f + CGFloat(todayRows - 1) * 12 : 0) + (weekDayTasks[i].count > 4 ? 52 * f : 0)
                 let pad: CGFloat = glass ? 12 : 6
                 let hl = UIBezierPath(roundedRect: CGRect(x: x - 6, y: top - pad, width: colW + 12, height: hlH + pad * 2), cornerRadius: 28)
                 UIColor(white: 1, alpha: glass ? 0.20 : 0.10).setFill()
                 hl.fill()
             }
             drawText(wdNames[i], x: x, y: top, width: colW,
-                     font: UIFont.systemFont(ofSize: 34, weight: .semibold),
+                     font: taskFont(state, 34, weight: .semibold),
                      color: UIColor(white: 1, alpha: isToday ? 1 : 0.65), align: .center)
-            drawText("\(cal.component(.day, from: day))", x: x, y: top + 48, width: colW,
-                     font: UIFont.systemFont(ofSize: 52, weight: .bold),
+            drawText("\(cal.component(.day, from: day))", x: x, y: top + 48 * f, width: colW,
+                     font: taskFont(state, 52, weight: .bold),
                      color: isToday ? UIColor(red: 1, green: 0.85, blue: 0.4, alpha: 1) : .white, align: .center)
             let dayTasks = weekDayTasks[i]
-            var by = top + 140
+            var by = top + 140 * f
             for task in dayTasks.prefix(4) {
-                let blockH: CGFloat = 104
+                let blockH: CGFloat = 104 * f
                 let rect = CGRect(x: x, y: by, width: colW, height: blockH)
                 let path = UIBezierPath(roundedRect: rect, cornerRadius: 18)
                 catColor(state, task.category).withAlphaComponent(task.completed ? 0.35 : 0.82).setFill()
                 path.fill()
-                drawText(timeLabel(task), x: x + 10, y: by + 8, width: colW - 20,
-                         font: UIFont.systemFont(ofSize: 27, weight: .semibold), color: UIColor(white: 1, alpha: 0.9))
-                drawText(task.title, x: x + 10, y: by + 44, width: colW - 20,
-                         font: UIFont.systemFont(ofSize: 32, weight: .bold), color: .white)
+                drawText(timeLabel(task), x: x + 10, y: by + 8 * f, width: colW - 20,
+                         font: taskFont(state, 27, weight: .semibold), color: taskColor(state, alpha: 0.9))
+                drawText(task.title, x: x + 10, y: by + 44 * f, width: colW - 20,
+                         font: taskFont(state, 32, weight: .bold), color: taskColor(state))
                 by += blockH + 12
             }
             if dayTasks.count > 4 {
                 drawText("+\(dayTasks.count - 4)", x: x, y: by, width: colW,
-                         font: UIFont.systemFont(ofSize: 32, weight: .semibold), color: UIColor(white: 1, alpha: 0.7), align: .center)
+                         font: taskFont(state, 32, weight: .semibold), color: taskColor(state, alpha: 0.7), align: .center)
             }
         }
         var y = top + gridH + 80
         let todayTasks = sortedTasks(state.tasks.filter { isVisibleToday($0) && ((state.showCompleted ?? true) || !$0.completed) })
         if state.cardToday ?? true {
             for task in todayTasks.prefix(6) {
-                if y > bottom - 160 { break }
+                if y > bottom - 160 * f { break }
                 let color = catColor(state, task.category)
                 ctx.cgContext.setFillColor(color.cgColor)
-                ctx.cgContext.fill(CGRect(x: margin, y: y + 6, width: 7, height: 84))
+                ctx.cgContext.fill(CGRect(x: margin, y: y + 6 * f, width: 7, height: 84 * f))
                 drawText(task.title, x: margin + 36, y: y, width: size.width - margin * 2 - 36,
-                         font: UIFont.systemFont(ofSize: 54, weight: .semibold),
-                         color: UIColor(white: 1, alpha: task.completed ? 0.45 : 0.96))
-                drawText(timeLabel(task), x: margin + 36, y: y + 72, width: 500,
-                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6))
-                y += 136
+                         font: taskFont(state, 54, weight: .semibold),
+                         color: taskColor(state, alpha: task.completed ? 0.45 : 0.96))
+                drawText(timeLabel(task), x: margin + 36, y: y + 72 * f, width: 500,
+                         font: taskFont(state, 40), color: taskColor(state, alpha: 0.6))
+                y += 136 * f
             }
             if todayTasks.count > 6 {
                 drawText("另有 \(todayTasks.count - 6) 项", x: margin + 36, y: y, width: 600,
-                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.55))
-                y += 70
+                         font: taskFont(state, 40), color: taskColor(state, alpha: 0.55))
+                y += 70 * f
             }
         }
         _ = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 10, bottom: bottom)
@@ -874,6 +901,7 @@ enum CubeStore {
     // MARK: 本月月历
     static func drawMonth(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
                           margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let f = fontScale(state)
         let cal = Calendar.current
         let now = Date()
         let today = cal.startOfDay(for: now)
@@ -921,21 +949,21 @@ enum CubeStore {
         var y = top + gridH + 64
         // 底部预留：倒数日/统计行 + 本年进度块，分行排布不重叠
         let cdCount = (state.cardCountdown ?? true) ? countdownItems(state).count : 0
-        let extrasH = CGFloat(cdCount) * 76 + ((state.cardStats ?? true) ? 70 : 0)
+        let extrasH = CGFloat(cdCount) * 76 * f + ((state.cardStats ?? true) ? 70 * f : 0) + (lockNoteText(state) != nil ? 80 * f : 0)
         let yearH: CGFloat = 150
         let listBottom = bottom - yearH - extrasH - 24
         let todayTasks = sortedTasks(state.tasks.filter { isVisibleToday($0) && ((state.showCompleted ?? true) || !$0.completed) })
         if state.cardToday ?? true {
             var shown = min(todayTasks.count, 5)
-            while shown > 0 && y + CGFloat(shown) * 80 + (todayTasks.count > shown ? 56 : 0) > listBottom { shown -= 1 }
+            while shown > 0 && y + CGFloat(shown) * 80 * f + (todayTasks.count > shown ? 56 * f : 0) > listBottom { shown -= 1 }
             for task in todayTasks.prefix(shown) {
                 drawTaskRow(ctx: ctx, state: state, task: task, x: margin, y: y, width: size.width - margin * 2)
-                y += 80
+                y += 80 * f
             }
             if todayTasks.count > shown {
-                drawText("另有 \(todayTasks.count - shown) 项", x: margin + 90, y: y, width: 600,
-                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.55))
-                y += 56
+                drawText("另有 \(todayTasks.count - shown) 项", x: margin + 90 * f, y: y, width: 600,
+                         font: taskFont(state, 40), color: taskColor(state, alpha: 0.55))
+                y += 56 * f
             }
         }
         y = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 6, bottom: bottom - yearH - 10)
@@ -966,6 +994,7 @@ enum CubeStore {
     // MARK: 任务日程时间线
     static func drawTimeline(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
                              margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let f = fontScale(state)
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         // 今后 7 天（含逾期未完成归到今天）
@@ -986,10 +1015,10 @@ enum CubeStore {
             if $0.task.completed != $1.task.completed { return !$0.task.completed }
             return ($0.task.due ?? "") < ($1.task.due ?? "")
         }
-        let maxRows = 9
+        let maxRows = max(5, Int((9 / f).rounded()))
         let shown = Array(entries.prefix(maxRows))
         // 内容：标题区 190 + 每行 138（卡片高 124）+「另有 N 条」70 + 底部留白 36
-        let panelH = 190 + CGFloat(shown.count) * 138 + (entries.count > maxRows ? 70 : 0) + 36
+        let panelH = 190 + CGFloat(shown.count) * 138 * f + (entries.count > maxRows ? 70 * f : 0) + 36
         let panelBottom = top - 36 + min(panelH, bottom - top + 40)
         drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
                                          height: min(panelH, bottom - top + 40)), glass: glass)
@@ -1004,41 +1033,41 @@ enum CubeStore {
         ctx.cgContext.setStrokeColor(UIColor(white: 1, alpha: 0.4).cgColor)
         ctx.cgContext.setLineWidth(3)
         ctx.cgContext.move(to: CGPoint(x: lineX, y: y + 10))
-        ctx.cgContext.addLine(to: CGPoint(x: lineX, y: y + CGFloat(max(shown.count - 1, 0)) * 138 + 40))
+        ctx.cgContext.addLine(to: CGPoint(x: lineX, y: y + CGFloat(max(shown.count - 1, 0)) * 138 * f + 40 * f))
         ctx.cgContext.strokePath()
         let wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         var lastDay: Date? = nil
         for entry in shown {
-            if y > bottom - 130 { break }
+            if y > bottom - 130 * f { break }
             if lastDay == nil || !cal.isDate(entry.day, inSameDayAs: lastDay!) {
-                drawText(wd[cal.component(.weekday, from: entry.day) - 1], x: margin, y: y + 6, width: 150,
-                         font: UIFont.systemFont(ofSize: 42, weight: .semibold), color: UIColor(white: 1, alpha: 0.85), align: .right)
-                drawText("\(cal.component(.day, from: entry.day))", x: margin, y: y + 58, width: 150,
-                         font: UIFont.systemFont(ofSize: 44, weight: .bold), color: .white, align: .right)
+                drawText(wd[cal.component(.weekday, from: entry.day) - 1], x: margin, y: y + 6 * f, width: 150,
+                         font: taskFont(state, 42, weight: .semibold), color: taskColor(state, alpha: 0.85), align: .right)
+                drawText("\(cal.component(.day, from: entry.day))", x: margin, y: y + 58 * f, width: 150,
+                         font: taskFont(state, 44, weight: .bold), color: taskColor(state), align: .right)
                 lastDay = entry.day
             }
             ctx.cgContext.setFillColor(UIColor.white.cgColor)
-            ctx.cgContext.fillEllipse(in: CGRect(x: lineX - 15, y: y + 24, width: 30, height: 30))
+            ctx.cgContext.fillEllipse(in: CGRect(x: lineX - 15 * f, y: y + 24 * f, width: 30 * f, height: 30 * f))
             let cardX = lineX + 56
             let cardW = size.width - margin - cardX
             if glass {
-                let card = UIBezierPath(roundedRect: CGRect(x: cardX - 24, y: y - 6, width: cardW + 24, height: 124), cornerRadius: 28)
+                let card = UIBezierPath(roundedRect: CGRect(x: cardX - 24, y: y - 6, width: cardW + 24, height: 124 * f), cornerRadius: 28)
                 UIColor(white: 0, alpha: 0.22).setFill()
                 card.fill()
             }
             let alpha: CGFloat = entry.task.completed ? 0.45 : 0.97
-            drawText(entry.task.title, x: cardX, y: y + 2, width: cardW - 10,
-                     font: UIFont.systemFont(ofSize: 52, weight: .semibold), color: UIColor(white: 1, alpha: alpha))
+            drawText(entry.task.title, x: cardX, y: y + 2 * f, width: cardW - 10,
+                     font: taskFont(state, 52, weight: .semibold), color: taskColor(state, alpha: alpha))
             let cat = entry.task.category
             let tl = timeLabel(entry.task)
-            drawText(tl.isEmpty ? "全天 · \(cat)" : "◷ \(tl)  ·  \(cat)", x: cardX, y: y + 70, width: cardW - 10,
-                     font: UIFont.systemFont(ofSize: 38), color: UIColor(white: 1, alpha: 0.6))
-            y += 138
+            drawText(tl.isEmpty ? "全天 · \(cat)" : "◷ \(tl)  ·  \(cat)", x: cardX, y: y + 70 * f, width: cardW - 10,
+                     font: taskFont(state, 38), color: taskColor(state, alpha: 0.6))
+            y += 138 * f
         }
         if entries.count > maxRows {
-            drawText("另有 \(entries.count - maxRows) 条任务", x: margin, y: y + 4, width: size.width - margin * 2,
-                     font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6), align: .center)
-            y += 70
+            drawText("另有 \(entries.count - maxRows) 条任务", x: margin, y: y + 4 * f, width: size.width - margin * 2,
+                     font: taskFont(state, 40), color: taskColor(state, alpha: 0.6), align: .center)
+            y += 70 * f
         }
         _ = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: max(y + 16, panelBottom + 36), bottom: bottom)
     }
@@ -1046,23 +1075,24 @@ enum CubeStore {
     // MARK: 分组卡片
     static func drawCards(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
                           margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let f = fontScale(state)
         let showDone = state.showCompleted ?? true
         let limit = state.perGroupLimit ?? 0
         var y = top
         // 倒数日卡
         let cds = (state.cardCountdown ?? true) ? countdownItems(state) : []
         if !cds.isEmpty {
-            let h = 84 + CGFloat(cds.count) * 76 + 30
+            let h = 84 * f + CGFloat(cds.count) * 76 * f + 30
             drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: h), glass: glass)
             drawText("倒数日", x: margin, y: y, width: 600,
-                     font: UIFont.systemFont(ofSize: 48, weight: .bold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 1))
-            y += 84
+                     font: taskFont(state, 48, weight: .bold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 1))
+            y += 84 * f
             for item in cds {
                 drawText(item.name, x: margin, y: y, width: 640,
-                         font: UIFont.systemFont(ofSize: 48, weight: .medium), color: .white)
+                         font: taskFont(state, 48, weight: .medium), color: .white)
                 drawText(countdownLabel(item.days), x: size.width - margin - 400, y: y, width: 400,
-                         font: UIFont.systemFont(ofSize: 48, weight: .bold), color: .white, align: .right)
-                y += 76
+                         font: taskFont(state, 48, weight: .bold), color: .white, align: .right)
+                y += 76 * f
             }
             y += 56
         }
@@ -1071,36 +1101,36 @@ enum CubeStore {
             var cats: [String] = []
             for t in visible where !cats.contains(t.category) { cats.append(t.category) }
             if cats.isEmpty {
-                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 180), glass: glass)
-                drawText("今天没有待办，休息一下", x: margin, y: y + 28, width: size.width - margin * 2,
-                         font: UIFont.systemFont(ofSize: 52, weight: .medium), color: UIColor(white: 1, alpha: 0.85), align: .center)
-                y += 200
+                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 180 * f), glass: glass)
+                drawText("今天没有待办，休息一下", x: margin, y: y + 28 * f, width: size.width - margin * 2,
+                         font: taskFont(state, 52, weight: .medium), color: taskColor(state, alpha: 0.85), align: .center)
+                y += 200 * f
             }
             for cat in cats {
-                if y > bottom - 220 { break }
+                if y > bottom - 220 * f { break }
                 let items = sortedTasks(visible.filter { $0.category == cat })
                 let shown = limit > 0 ? Array(items.prefix(limit)) : items
-                let h = 92 + CGFloat(shown.count) * 96 + (shown.count < items.count ? 60 : 0) + 36
+                let h = 92 * f + CGFloat(shown.count) * 96 * f + (shown.count < items.count ? 60 * f : 0) + 36
                 drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2,
                                                  height: min(h, bottom - y + 30)), glass: glass)
                 let color = catColor(state, cat)
                 ctx.cgContext.setFillColor(color.cgColor)
-                ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 18, width: 24, height: 24))
-                drawText(cat, x: margin + 48, y: y, width: 700,
-                         font: UIFont.systemFont(ofSize: 54, weight: .bold), color: .white)
+                ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 18 * f, width: 24 * f, height: 24 * f))
+                drawText(cat, x: margin + 48 * f, y: y, width: 700,
+                         font: taskFont(state, 54, weight: .bold), color: taskColor(state))
                 let done = items.filter { $0.completed }.count
-                drawText("\(done)/\(items.count)", x: size.width - margin - 300, y: y + 8, width: 300,
-                         font: UIFont.systemFont(ofSize: 44), color: UIColor(white: 1, alpha: 0.65), align: .right)
-                y += 92
+                drawText("\(done)/\(items.count)", x: size.width - margin - 300, y: y + 8 * f, width: 300,
+                         font: taskFont(state, 44), color: taskColor(state, alpha: 0.65), align: .right)
+                y += 92 * f
                 for task in shown {
-                    if y > bottom - 90 { break }
+                    if y > bottom - 90 * f { break }
                     drawTaskRow(ctx: ctx, state: state, task: task, x: margin, y: y, width: size.width - margin * 2)
-                    y += 96
+                    y += 96 * f
                 }
                 if shown.count < items.count {
-                    drawText("另有 \(items.count - shown.count) 项", x: margin + 90, y: y, width: 600,
-                             font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.5))
-                    y += 60
+                    drawText("另有 \(items.count - shown.count) 项", x: margin + 90 * f, y: y, width: 600,
+                             font: taskFont(state, 40), color: taskColor(state, alpha: 0.5))
+                    y += 60 * f
                 }
                 y += 62
             }
@@ -1113,44 +1143,44 @@ enum CubeStore {
             let day = cal.startOfDay(for: d)
             return day > today && day <= (cal.date(byAdding: .day, value: 7, to: today) ?? today)
         }) : []
-        if !weekTasks.isEmpty && y <= bottom - 220 {
+        if !weekTasks.isEmpty && y <= bottom - 220 * f {
             let shown = Array(weekTasks.prefix(5))
-            let h = 92 + CGFloat(shown.count) * 84 + 36
+            let h = 92 * f + CGFloat(shown.count) * 84 * f + 36
             drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2,
                                              height: min(h, bottom - y + 30)), glass: glass)
             drawText("本周安排", x: margin, y: y, width: 700,
-                     font: UIFont.systemFont(ofSize: 54, weight: .bold), color: UIColor(red: 0.49, green: 0.91, blue: 0.76, alpha: 1))
-            y += 92
+                     font: taskFont(state, 54, weight: .bold), color: taskColor(state))
+            y += 92 * f
             let wd = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
             for task in shown {
-                if y > bottom - 80 { break }
+                if y > bottom - 80 * f { break }
                 var label = ""
                 if let d = dueDate(task) {
                     let f = DateFormatter(); f.dateFormat = "M月d日"
                     label = wd[cal.component(.weekday, from: d) - 1] + " " + f.string(from: d)
                 }
-                drawText(label, x: margin, y: y + 4, width: 300,
-                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6))
-                drawText(task.title, x: margin + 320, y: y, width: size.width - margin * 2 - 320,
-                         font: UIFont.systemFont(ofSize: 48, weight: .medium), color: UIColor(white: 1, alpha: 0.92))
-                y += 84
+                drawText(label, x: margin, y: y + 4 * f, width: 320 * f,
+                         font: taskFont(state, 40), color: taskColor(state, alpha: 0.6))
+                drawText(task.title, x: margin + 320 * f, y: y, width: size.width - margin * 2 - 320 * f,
+                         font: taskFont(state, 48, weight: .medium), color: taskColor(state, alpha: 0.92))
+                y += 84 * f
             }
             y += 62
         }
-        if lockNoteText(state) != nil && y <= bottom - 200 {
-            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 170), glass: glass)
+        if lockNoteText(state) != nil && y <= bottom - 200 * f {
+            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 170 * f), glass: glass)
             drawText("便签", x: margin, y: y, width: 600,
-                     font: UIFont.systemFont(ofSize: 48, weight: .bold), color: UIColor(red: 1, green: 0.93, blue: 0.75, alpha: 1))
-            drawNoteLine(state: state, margin: margin, y: y + 76, width: size.width - margin * 2)
-            y += 200
+                     font: taskFont(state, 48, weight: .bold), color: UIColor(red: 1, green: 0.93, blue: 0.75, alpha: 1))
+            drawNoteLine(state: state, margin: margin, y: y + 76 * f, width: size.width - margin * 2)
+            y += 200 * f
         }
         if state.cardStats ?? true {
             let allVisible = state.tasks.filter { isVisibleToday($0) }
             let done = allVisible.filter { $0.completed }.count
             let rate = allVisible.isEmpty ? 100 : Int(Double(done) / Double(allVisible.count) * 100)
-            if y <= bottom - 50 {
+            if y <= bottom - 50 * f {
                 drawText("今日已完成 \(done)/\(allVisible.count) · \(rate)%", x: margin, y: y, width: size.width - margin * 2,
-                         font: UIFont.systemFont(ofSize: 44), color: UIColor(white: 1, alpha: 0.7), align: .center)
+                         font: taskFont(state, 44), color: taskColor(state, alpha: 0.7), align: .center)
             }
         }
     }
