@@ -35,8 +35,16 @@ struct CubeProvider: TimelineProvider {
            let decoded = try? JSONDecoder().decode([CubeTask].self, from: data) {
             tasks = decoded
         }
-        let pending = tasks.filter { !$0.completed }
-        return CubeEntry(date: Date(), pending: pending, doneCount: tasks.count - pending.count, totalCount: tasks.count)
+        // 未来安排不上小组件，到了当天自然出现
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let iso2 = ISO8601DateFormatter()
+        let today = Calendar.current.startOfDay(for: Date())
+        let visible = tasks.filter { t in
+            guard let dueStr = t.due, let due = iso.date(from: dueStr) ?? iso2.date(from: dueStr) else { return true }
+            return Calendar.current.startOfDay(for: due) <= today
+        }
+        let pending = visible.filter { !$0.completed }
+        return CubeEntry(date: Date(), pending: pending, doneCount: visible.count - pending.count, totalCount: visible.count)
     }
 }
 

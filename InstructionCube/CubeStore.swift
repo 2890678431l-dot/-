@@ -10,6 +10,8 @@ struct CubeTaskItem: Codable {
     var completed: Bool
     var completedAt: String?
     var createdAt: Double
+    var priority: String? = nil
+    var note: String? = nil
 }
 
 struct CubeSharedState: Codable {
@@ -75,30 +77,9 @@ enum CubeStore {
             if let g = group?.trimmingCharacters(in: .whitespaces), !g.isEmpty { category = g }
             }
             if !line.contains("#"), let g = group?.trimmingCharacters(in: .whitespaces), !g.isEmpty { category = g }
-            var due: Date? = nil
-            let cal = Calendar.current
-            var dayOffset = 0
-            if line.contains("明天") { dayOffset = 1 }
-            if line.contains("后天") { dayOffset = 2 }
-            var hour = 9, minute = 0
-            if let m = line.range(of: #"(\d{1,2})[:：](\d{2})"#, options: .regularExpression) {
-                let parts = line[m].split(whereSeparator: { $0 == ":" || $0 == "：" })
-                if parts.count == 2 {
-                    hour = Int(parts[0]) ?? 9
-                    minute = Int(parts[1]) ?? 0
-                }
-            }
-            if line.contains("下午") && hour < 12 { hour += 12 }
-            if line.contains("晚上") && hour < 12 { hour += 12 }
-            let base = cal.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
-            due = cal.date(bySettingHour: hour, minute: minute, second: 0, of: base)
-            // strip time words from title
-            var title = line
-            for w in ["明天早上", "明天上午", "明天下午", "明天晚上", "明天", "后天", "今天", "早上", "上午", "下午", "晚上"] {
-                title = title.replacingOccurrences(of: w, with: "")
-            }
-            title = title.replacingOccurrences(of: #"(\d{1,2})[:：](\d{2})"#, with: "", options: .regularExpression)
-            title = title.trimmingCharacters(in: .whitespaces)
+            let parsed = parseDue(line)
+            let due = parsed.due
+            var title = parsed.title
             if title.isEmpty { title = line }
             let iso = ISO8601DateFormatter()
             state.tasks.append(CubeTaskItem(
@@ -113,10 +94,121 @@ enum CubeStore {
         return added
     }
 
+
+    // 今天及以前到期（或无日期）的任务才上锁屏；未来安排到了当天经每日刷新自然出现
+    static func isVisibleToday(_ task: CubeTaskItem) -> Bool {
+        guard let dueStr = task.due else { return true }
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let iso2 = ISO8601DateFormatter()
+        guard let due = iso.date(from: dueStr) ?? iso2.date(from: dueStr) else { return true }
+        return Calendar.current.startOfDay(for: due) <= Calendar.current.startOfDay(for: Date())
+    }
+
+    // 解析「下周三下午3点 开会」「周五 交报告」「12月25日 ...」「明天10:30 ...」
+    static func parseDue(_ line: String) -> (due: Date?, title: String) {
+        let cal = Calendar.current
+        let now = Date()
+        let today = cal.startOfDay(for: now)
+        var title = line
+        var day: Date? = nil
+        var weekdayPrefix: String? = nil
+
+        func firstMatch(_ pattern: String, in text: String) -> (match: String, groups: [String])? {
+            guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
+            let ns = text as NSString
+            guard let m = re.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }
+            var groups: [String] = []
+            for i in 0..<m.numberOfRanges {
+                let r = m.range(at: i)
+                groups.append(r.location == NSNotFound ? "" : ns.substring(with: r))
+            }
+            return (groups[0], groups)
+        }
+        func strip(_ token: String) {
+            if !token.isEmpty { title = title.replacingOccurrences(of: token, with: " ") }
+        }
+
+        // 具体日期 M月d日 / yyyy年M月d日
+        if let m = firstMatch(#"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号]"#, in: title),
+           let month = Int(m.groups[2]), let dom = Int(m.groups[3]) {
+            var year = Int(m.groups[1]) ?? cal.component(.year, from: now)
+            var comps = DateComponents(year: year, month: month, day: dom)
+            if let d = cal.date(from: comps), cal.component(.month, from: d) == month, cal.component(.day, from: d) == dom {
+                var dd = cal.startOfDay(for: d)
+                if m.groups[1].isEmpty && dd < today {
+                    year += 1; comps.year = year
+                    if let d2 = cal.date(from: comps) { dd = cal.startOfDay(for: d2) }
+                }
+                day = dd; strip(m.match)
+            }
+        }
+        // 星期：下下周三 / 下周三 / 本周三 / 周三 / 星期三
+        if day == nil, let m = firstMatch(#"(下下周|下周|本周|这周|下下星期|下星期|本星期|这星期|星期|周)([一二三四五六日天])"#, in: title) {
+            let wdMap: [String: Int] = ["日": 0, "天": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6]
+            if let wd = wdMap[m.groups[2]] {
+                let prefix = m.groups[1]
+                weekdayPrefix = prefix
+                let cur = cal.component(.weekday, from: today) - 1 // 0=周日
+                let delta: Int
+                if prefix.hasPrefix("下下") {
+                    let toMonday = ((8 - cur) % 7) == 0 ? 7 : (8 - cur) % 7
+                    delta = toMonday + 7 + ((wd + 6) % 7)
+                } else if prefix.hasPrefix("下") {
+                    let toMonday = ((8 - cur) % 7) == 0 ? 7 : (8 - cur) % 7
+                    delta = toMonday + ((wd + 6) % 7)
+                } else {
+                    delta = (wd - cur + 7) % 7
+                }
+                day = cal.date(byAdding: .day, value: delta, to: today)
+                strip(m.match)
+            }
+        }
+        // 相对日
+        if day == nil {
+            let rel: [(String, Int)] = [("大后天", 3), ("后天", 2), ("明天", 1), ("明日", 1), ("今天", 0), ("今日", 0)]
+            for (word, offset) in rel where title.contains(word) {
+                day = cal.date(byAdding: .day, value: offset, to: today)
+                strip(word)
+                break
+            }
+        }
+        if day == nil { day = today }
+
+        // 时间 HH:MM 或 X点 / X点半 / X点Y分，带时段词
+        var hour = 9, minute = 0
+        var hasClock = false
+        if let m = firstMatch(#"(\d{1,2})[:：](\d{2})"#, in: title) {
+            hour = Int(m.groups[1]) ?? 9; minute = Int(m.groups[2]) ?? 0; hasClock = true; strip(m.match)
+        } else if let m = firstMatch(#"(\d{1,2})点(半|(\d{1,2})分?)?"#, in: title) {
+            hour = Int(m.groups[1]) ?? 9
+            if m.groups[2] == "半" { minute = 30 } else if let mm = Int(m.groups[3]) { minute = mm }
+            hasClock = true; strip(m.match)
+        }
+        if title.contains("下午") || title.contains("傍晚") || title.contains("晚上") {
+            if hour < 12 { hour += 12 }
+            if !hasClock { hour = title.contains("下午") ? 15 : 20 }
+        } else if title.contains("中午") {
+            if !hasClock { hour = 12 } else if hour < 11 { hour += 12 }
+        } else if (title.contains("早上") || title.contains("上午")) && !hasClock {
+            hour = 9
+        }
+        for w in ["早上", "上午", "中午", "下午", "傍晚", "晚上"] { strip(w) }
+        if hour > 23 { hour = 23 }
+        if minute > 59 { minute = 0 }
+        var due = cal.date(bySettingHour: hour, minute: minute, second: 0, of: day ?? today)
+        // 只写「周五」且今天就是周五、时间已过，顺延到下周五（与 JS 解析器一致）
+        if let prefix = weekdayPrefix, !prefix.hasPrefix("下"), let d = due, d <= now {
+            due = cal.date(byAdding: .day, value: 7, to: d)
+        }
+        title = title.trimmingCharacters(in: .whitespaces)
+        while title.contains("  ") { title = title.replacingOccurrences(of: "  ", with: " ") }
+        return (due, title)
+    }
+
     static func toggle(title: String) -> Bool {
         var state = load()
         let key = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let idx = state.tasks.firstIndex(where: { !$0.completed && ($0.title == key || key.contains($0.title) || $0.title.contains(key)) }) else { return false }
+        guard let idx = state.tasks.firstIndex(where: { !$0.completed && isVisibleToday($0) && ($0.title == key || key.contains($0.title) || $0.title.contains(key)) }) else { return false }
         state.tasks[idx].completed = true
         state.tasks[idx].completedAt = ISO8601DateFormatter().string(from: Date())
         save(state)
@@ -124,7 +216,7 @@ enum CubeStore {
     }
 
     static func pendingTitles() -> [String] {
-        load().tasks.filter { !$0.completed }.map { $0.title }
+        load().tasks.filter { !$0.completed && isVisibleToday($0) }.map { $0.title }
     }
 
     // Render lock-screen wallpaper with todo list below clock area
@@ -151,12 +243,13 @@ enum CubeStore {
                 ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
             }
 
+            let visibleTasks = state.tasks.filter { isVisibleToday($0) }
             let margin: CGFloat = 90 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetX") ?? 0)
             // glass panel anchored to bottom, above lock-screen buttons
             var catsPresent: [String] = []
-            for t in state.tasks where !catsPresent.contains(t.category) { catsPresent.append(t.category) }
+            for t in visibleTasks where !catsPresent.contains(t.category) { catsPresent.append(t.category) }
             var panelH: CGFloat = 90 + 80
-            for cat in catsPresent { panelH += 84 + CGFloat(state.tasks.filter { $0.category == cat }.count) * 96 + 36 }
+            for cat in catsPresent { panelH += 84 + CGFloat(visibleTasks.filter { $0.category == cat }.count) * 96 + 36 }
             var y: CGFloat = 1080 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
             let panelRect = CGRect(x: margin - 40, y: y - 36, width: size.width - (margin - 40) * 2, height: panelH + 36)
             let panelPath = UIBezierPath(roundedRect: panelRect, cornerRadius: 56)
@@ -171,7 +264,7 @@ enum CubeStore {
             let df = DateFormatter()
             df.locale = Locale(identifier: "zh_CN")
             df.dateFormat = "M月d日 EEEE"
-            let pending = state.tasks.filter { !$0.completed }
+            let pending = visibleTasks.filter { !$0.completed }
             let header = "\(df.string(from: Date()))"
             let right = "还有 \(pending.count) 项"
             let headerAttrs: [NSAttributedString.Key: Any] = [
@@ -196,7 +289,13 @@ enum CubeStore {
             let iso2 = ISO8601DateFormatter()
 
             for cat in categories {
-                let items = state.tasks.filter { $0.category == cat }
+                let items = visibleTasks.filter { $0.category == cat }.sorted {
+                    let pa = $0.priority == "high" ? 0 : ($0.priority == "low" ? 2 : 1)
+                    let pb = $1.priority == "high" ? 0 : ($1.priority == "low" ? 2 : 1)
+                    if pa != pb { return pa < pb }
+                    if $0.completed != $1.completed { return !$0.completed }
+                    return ($0.due ?? "") < ($1.due ?? "")
+                }
                 if items.isEmpty { continue }
                 if y > size.height - 420 { break }
                 let done = items.filter { $0.completed }.count
@@ -244,7 +343,7 @@ enum CubeStore {
                         .font: UIFont.systemFont(ofSize: 54, weight: .medium),
                         .foregroundColor: UIColor(white: 1, alpha: alpha)]
                     let maxW = size.width - margin * 2 - 90 - 260
-                    let title = task.title as NSString
+                    let title = ((task.priority == "high" && !task.completed) ? "● " + task.title : task.title) as NSString
                     title.draw(in: CGRect(x: margin + 90, y: y, width: maxW, height: 70),
                                withAttributes: titleAttrs)
                     if let dueStr = task.due, let due = iso.date(from: dueStr) ?? iso2.date(from: dueStr) {
@@ -264,7 +363,7 @@ enum CubeStore {
                 }
                 y += 36
             }
-            let footer = "已完成 \(state.tasks.filter { $0.completed }.count) / \(state.tasks.count)"
+            let footer = "已完成 \(visibleTasks.filter { $0.completed }.count) / \(visibleTasks.count)"
             let footerAttrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 40),
                 .foregroundColor: UIColor(white: 1, alpha: 0.55)]

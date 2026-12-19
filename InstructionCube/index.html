@@ -393,6 +393,20 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
+
+.view-tabs { display:flex; gap:6px; padding:2px 23px 8px; }
+.view-tab { flex:1; height:32px; border-radius:99px; font-size:13px; font-weight:600; color:rgba(240,244,255,.6); background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.07); }
+.view-tab.is-active { color:#10182c; background:rgba(237,243,255,.9); }
+.search-row { padding:0 23px 4px; }
+.search-input { width:100%; height:36px; padding:0 14px; border-radius:12px; border:1px solid rgba(255,255,255,.09); background:rgba(255,255,255,.06); color:#f5f7fc; font-size:14px; outline:none; -webkit-appearance:none; appearance:none; }
+.search-input::placeholder { color:rgba(238,242,255,.35); }
+.stats-line { padding:6px 23px 2px; font-size:12px; color:rgba(238,242,255,.5); font-variant-numeric:tabular-nums; }
+.task-text { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; justify-content:center; padding:4px 0; }
+.task-note { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; line-height:1.35; color:rgba(232,239,255,.42); }
+.pri-dot { flex:none; width:8px; height:8px; border-radius:50%; }
+.pri-high { background:#ff6274; box-shadow:0 0 8px rgba(255,98,116,.6); }
+.pri-low { background:rgba(238,242,255,.3); }
+.pri-picks { display:flex; gap:6px; margin-top:8px; }
   </style>
 </head>
 <body>
@@ -425,6 +439,14 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
         <div class="board-date" id="boardDate">今天</div>
         <div class="pending-pill" id="pendingSummary">还有 0 项</div>
       </div>
+      <div class="view-tabs" id="viewTabs" role="tablist" aria-label="视图切换">
+        <button class="view-tab is-active" type="button" data-view="today">今天</button>
+        <button class="view-tab" type="button" data-view="week">本周</button>
+        <button class="view-tab" type="button" data-view="all">全部</button>
+        <button class="view-tab" type="button" data-view="done">已完成</button>
+      </div>
+      <div class="search-row"><input class="search-input" id="searchInput" type="search" placeholder="搜索事项、备注、分组" autocomplete="off" aria-label="搜索"></div>
+      <div class="stats-line" id="statsLine"></div>
       <div class="task-scroll" id="taskScroll">
         <div class="task-list" id="taskList" role="list"></div>
         <div class="empty" id="emptyState" hidden>
@@ -787,7 +809,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 
   var P = window.CubeParser;
   var STORE_KEY = 'zhiling-mofang.state.v1';
-  var VERSION = '1.1.0';
+  var VERSION = '1.6.0';
   var MIN = 60000;
   function postNativeDiagnostic(text) {
     try {
@@ -816,7 +838,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     'dockText', 'toast', 'toastText', 'overlay', 'sheet', 'addBtn', 'checkBtn', 'howBtn',
     'addBtn', 'howBtn'].forEach(function (id) { els[id] = document.getElementById(id); });
 
-  var ui = { sheet: null, sheetToken: 0, checkDraft: null, freshId: null, newIds: [], clearArmed: false, clearTimer: null, toastTimer: null, minuteKey: '', editingId: null };
+  var ui = { view: 'today', query: '', sheet: null, sheetToken: 0, checkDraft: null, freshId: null, newIds: [], clearArmed: false, clearTimer: null, toastTimer: null, minuteKey: '', editingId: null };
   var state = null;
   var memoryFallback = false;
 
@@ -878,7 +900,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
         var ca = t.completedAt ? new Date(t.completedAt) : null;
         completedAt = ca && !isNaN(ca.getTime()) ? ca.toISOString() : (due || new Date().toISOString());
       }
-      out.tasks.push({ id: typeof t.id === 'string' && t.id ? t.id : uid('migrated'), title: title, category: category, due: due, completed: completed, completedAt: completedAt, createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now() + i });
+      out.tasks.push({ id: typeof t.id === 'string' && t.id ? t.id : uid('migrated'), title: title, category: category, due: due, completed: completed, completedAt: completedAt, createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now() + i, priority: (t.priority === 'high' || t.priority === 'low') ? t.priority : 'medium', note: typeof t.note === 'string' ? t.note.slice(0, 200) : '' });
     });
     return out;
   }
@@ -953,13 +975,15 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     return names.map(function (name) {
       var all = map[name].slice();
       var pending = all.filter(function (t) { return !t.completed; }).sort(function (a, b) {
+        var pa = a.priority === 'high' ? 0 : a.priority === 'low' ? 2 : 1, pb = b.priority === 'high' ? 0 : b.priority === 'low' ? 2 : 1;
+        if (pa !== pb) return pa - pb;
         var ta = a.due ? new Date(a.due).getTime() : Infinity, tb = b.due ? new Date(b.due).getTime() : Infinity;
         return ta !== tb ? ta - tb : (a.createdAt || 0) - (b.createdAt || 0);
       });
       var done = all.filter(function (t) { return t.completed; }).sort(function (a, b) {
         return (new Date(a.completedAt || a.due || 0).getTime()) - (new Date(b.completedAt || b.due || 0).getTime());
       });
-      return { name: name, color: P.colorForCategory(name), tasks: pending.concat(done), pending: pending.length, done: done.length, total: all.length };
+      return { name: name, color: (state && state.settings && state.settings.catColors && state.settings.catColors[name]) || P.colorForCategory(name), tasks: pending.concat(done), pending: pending.length, done: done.length, total: all.length };
     });
   }
 
@@ -975,80 +999,136 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     return true;
   }
 
+  function dueDayMs(t) { return t.due ? P.startOfDay(new Date(t.due)).getTime() : null; }
+  function isVisibleToday(t, now) { var d = dueDayMs(t); return d === null || d <= P.startOfDay(now).getTime(); }
+  function matchesQuery(t) {
+    if (!ui.query) return true;
+    var q = ui.query.toLowerCase();
+    return (t.title + ' ' + (t.note || '') + ' ' + t.category).toLowerCase().indexOf(q) >= 0;
+  }
+  function taskRow(task, color, now) {
+    var row = document.createElement('div');
+    row.className = 'task-row';
+    row.setAttribute('role', 'listitem');
+    row.dataset.id = task.id;
+    row.style.setProperty('--c', color);
+    if (task.completed) row.classList.add('is-done');
+    if (ui.freshId === task.id) row.classList.add('is-fresh');
+    if (ui.newIds.indexOf(task.id) >= 0) row.classList.add('is-new');
+    var dueMs = task.due ? new Date(task.due).getTime() : null;
+    if (!task.completed && dueMs !== null && dueMs < now.getTime()) row.classList.add('is-overdue');
+    var check = document.createElement('button');
+    check.type = 'button'; check.className = 'task-check'; check.dataset.action = 'check';
+    check.setAttribute('aria-label', (task.completed ? '恢复为待办：' : '标记完成：') + task.title);
+    check.setAttribute('aria-pressed', task.completed ? 'true' : 'false');
+    check.innerHTML = '<span class="check-ring">' + ICON.check + '</span>';
+    var main = document.createElement('button');
+    main.type = 'button'; main.className = 'task-main'; main.dataset.action = 'edit';
+    main.setAttribute('aria-label', '编辑事项：' + task.title);
+    if (task.priority === 'high' && !task.completed) {
+      var pd = document.createElement('span'); pd.className = 'pri-dot pri-high'; pd.title = '高优先级'; main.appendChild(pd);
+    } else if (task.priority === 'low' && !task.completed) {
+      var pl = document.createElement('span'); pl.className = 'pri-dot pri-low'; pl.title = '低优先级'; main.appendChild(pl);
+    }
+    var textWrap = document.createElement('span'); textWrap.className = 'task-text';
+    var title = document.createElement('span'); title.className = 'task-title'; title.textContent = task.title;
+    textWrap.appendChild(title);
+    if (task.note) { var note = document.createElement('span'); note.className = 'task-note'; note.textContent = task.note; textWrap.appendChild(note); }
+    var time = document.createElement('span'); time.className = 'task-time'; time.textContent = P.whenLabel(task.due, now, task.completed, task.completedAt);
+    main.appendChild(textWrap); main.appendChild(time);
+    row.appendChild(check); row.appendChild(main);
+    return row;
+  }
+  function sectionEl(name, color, tasks, now, fracText) {
+    var section = document.createElement('section');
+    section.className = 'group';
+    section.style.setProperty('--c', color);
+    var head = document.createElement('div'); head.className = 'group-head';
+    var nameWrap = document.createElement('div'); nameWrap.className = 'group-name';
+    var dot = document.createElement('span'); dot.className = 'group-dot';
+    var nameEl = document.createElement('span'); nameEl.textContent = name;
+    nameWrap.appendChild(dot); nameWrap.appendChild(nameEl);
+    var progress = document.createElement('div'); progress.className = 'group-progress';
+    var frac = document.createElement('span'); frac.className = 'group-frac'; frac.textContent = fracText || '';
+    progress.appendChild(frac);
+    head.appendChild(nameWrap); head.appendChild(progress);
+    section.appendChild(head);
+    tasks.forEach(function (task) { section.appendChild(taskRow(task, color, now)); });
+    return section;
+  }
+  function catColor(name) {
+    return (state.settings && state.settings.catColors && state.settings.catColors[name]) || P.colorForCategory(name);
+  }
+
   function render(options) {
     options = options || {};
     var now = new Date();
     updateClock(now);
     var tasks = state.tasks;
-    var doneCount = 0;
-    tasks.forEach(function (t) { if (t.completed) doneCount++; });
-    var pendingCount = tasks.length - doneCount;
-    if (tasks.length && pendingCount === 0) {
+    var todayStart = P.startOfDay(now).getTime();
+    var pendingToday = tasks.filter(function (t) { return !t.completed && isVisibleToday(t, now); });
+    var doneToday = tasks.filter(function (t) { return t.completed && t.completedAt && P.startOfDay(new Date(t.completedAt)).getTime() === todayStart; });
+    var future7 = tasks.filter(function (t) { var d = dueDayMs(t); return !t.completed && d !== null && d > todayStart && d <= todayStart + 7 * 86400000; });
+    if (pendingToday.length === 0 && (doneToday.length || tasks.length)) {
       els.pendingSummary.textContent = '今日全部完成';
       els.pendingSummary.classList.add('is-all-done');
     } else {
-      els.pendingSummary.textContent = '还有 ' + pendingCount + ' 项';
+      els.pendingSummary.textContent = '今天还有 ' + pendingToday.length + ' 项';
       els.pendingSummary.classList.remove('is-all-done');
     }
-    els.dockText.textContent = tasks.length ? '已完成 ' + doneCount + ' / ' + tasks.length : '等待第一条指令';
-    els.emptyState.hidden = tasks.length > 0;
+    var rateBase = doneToday.length + pendingToday.length;
+    var rate = rateBase ? Math.round(doneToday.length / rateBase * 100) : 100;
+    var statsEl = document.getElementById('statsLine');
+    if (statsEl) statsEl.textContent = '今日完成 ' + doneToday.length + ' 项 · 完成率 ' + rate + '% · 未来7天安排 ' + future7.length + ' 项';
+    els.dockText.textContent = tasks.length ? '今天已完成 ' + doneToday.length + ' / ' + rateBase : '等待第一条指令';
 
-    var oldScroll = els.taskScroll.scrollTop;
+    var shown = tasks.filter(matchesQuery);
     var fragment = document.createDocumentFragment();
-    groupTasks(tasks).forEach(function (group) {
-      var section = document.createElement('section');
-      section.className = 'group';
-      section.style.setProperty('--c', group.color);
-      section.setAttribute('aria-label', group.name + '，已完成 ' + group.done + ' 项，共 ' + group.total + ' 项');
-      var head = document.createElement('div');
-      head.className = 'group-head';
-      var nameWrap = document.createElement('div');
-      nameWrap.className = 'group-name';
-      var dot = document.createElement('span'); dot.className = 'group-dot';
-      var name = document.createElement('span'); name.textContent = group.name;
-      nameWrap.appendChild(dot); nameWrap.appendChild(name);
-      var progress = document.createElement('div'); progress.className = 'group-progress';
-      var bar = document.createElement('span'); bar.className = 'group-bar';
-      var barFill = document.createElement('i');
-      barFill.style.setProperty('--p', Math.round(group.done / group.total * 100) + '%');
-      bar.appendChild(barFill);
-      var frac = document.createElement('span'); frac.className = 'group-frac'; frac.textContent = group.done + '/' + group.total;
-      progress.appendChild(bar); progress.appendChild(frac);
-      head.appendChild(nameWrap); head.appendChild(progress);
-      section.appendChild(head);
-
-      group.tasks.forEach(function (task) {
-        var row = document.createElement('div');
-        row.className = 'task-row';
-        row.setAttribute('role', 'listitem');
-        row.dataset.id = task.id;
-        row.style.setProperty('--c', group.color);
-        if (task.completed) row.classList.add('is-done');
-        if (ui.freshId === task.id) row.classList.add('is-fresh');
-        if (ui.newIds.indexOf(task.id) >= 0) row.classList.add('is-new');
-        var dueMs = task.due ? new Date(task.due).getTime() : null;
-        if (!task.completed && dueMs !== null && dueMs < now.getTime()) row.classList.add('is-overdue');
-
-        var check = document.createElement('button');
-        check.type = 'button';
-        check.className = 'task-check';
-        check.dataset.action = 'check';
-        check.setAttribute('aria-label', (task.completed ? '恢复为待办：' : '标记完成：') + task.title);
-        check.setAttribute('aria-pressed', task.completed ? 'true' : 'false');
-        check.innerHTML = '<span class="check-ring">' + ICON.check + '</span>';
-        var main = document.createElement('button');
-        main.type = 'button';
-        main.className = 'task-main';
-        main.dataset.action = 'edit';
-        main.setAttribute('aria-label', '编辑事项：' + task.title);
-        var title = document.createElement('span'); title.className = 'task-title'; title.textContent = task.title;
-        var time = document.createElement('span'); time.className = 'task-time'; time.textContent = P.whenLabel(task.due, now, task.completed, task.completedAt);
-        main.appendChild(title); main.appendChild(time);
-        row.appendChild(check); row.appendChild(main);
-        section.appendChild(row);
+    var visibleCount = 0;
+    if (ui.view === 'week') {
+      // 本周视图：逾期/待安排 + 未来14天按天分组，下周安排提前能看到
+      var overdue = shown.filter(function (t) { return !t.completed && (dueDayMs(t) === null || dueDayMs(t) < todayStart); });
+      if (overdue.length) { fragment.appendChild(sectionEl('逾期 / 待安排', '#ffab98', overdue, now, overdue.length + ' 项')); visibleCount += overdue.length; }
+      for (var i = 0; i < 14; i++) {
+        var day = P.addDays(P.startOfDay(now), i);
+        var dayMs = day.getTime();
+        var dayTasks = shown.filter(function (t) { return dueDayMs(t) === dayMs && (!t.completed || i === 0); });
+        if (!dayTasks.length) continue;
+        dayTasks.sort(function (a, b) { return (a.completed - b.completed) || ((a.due || '') < (b.due || '') ? -1 : 1); });
+        var label = (i === 0 ? '今天' : i === 1 ? '明天' : i === 2 ? '后天' : P.shortWeek(day)) + ' · ' + (day.getMonth() + 1) + '月' + day.getDate() + '日';
+        var pend = dayTasks.filter(function (t) { return !t.completed; }).length;
+        fragment.appendChild(sectionEl(label, i === 0 ? '#7ce8c2' : '#5292ff', dayTasks, now, pend + ' 项待办'));
+        visibleCount += dayTasks.length;
+      }
+    } else if (ui.view === 'done') {
+      var done = shown.filter(function (t) { return t.completed; }).sort(function (a, b) {
+        return new Date(b.completedAt || b.due || 0).getTime() - new Date(a.completedAt || a.due || 0).getTime();
       });
-      fragment.appendChild(section);
-    });
+      if (done.length) { fragment.appendChild(sectionEl('已完成', '#7ce8c2', done, now, done.length + ' 项')); visibleCount = done.length; }
+    } else {
+      var pool = ui.view === 'today'
+        ? shown.filter(function (t) { return (!t.completed && isVisibleToday(t, now)) || (t.completed && t.completedAt && P.startOfDay(new Date(t.completedAt)).getTime() === todayStart); })
+        : shown;
+      groupTasks(pool).forEach(function (group) {
+        var section = sectionEl(group.name, group.color, group.tasks, now, group.done + '/' + group.total);
+        var bar = document.createElement('span'); bar.className = 'group-bar';
+        var barFill = document.createElement('i');
+        barFill.style.setProperty('--p', Math.round(group.done / group.total * 100) + '%');
+        bar.appendChild(barFill);
+        section.querySelector('.group-progress').insertBefore(bar, section.querySelector('.group-frac'));
+        fragment.appendChild(section);
+        visibleCount += group.tasks.length;
+      });
+    }
+    els.emptyState.hidden = visibleCount > 0;
+    if (!visibleCount) {
+      var h = els.emptyState.querySelector('h3'), pp = els.emptyState.querySelector('p');
+      if (ui.query) { h.textContent = '没找到「' + ui.query + '」'; pp.textContent = '换个关键词试试。'; }
+      else if (ui.view === 'week') { h.textContent = '未来两周还没安排'; pp.textContent = '写「下周三下午3点 开会」，到了那天会自动上锁屏。'; }
+      else if (ui.view === 'done') { h.textContent = '还没有已完成的事项'; pp.textContent = '完成一件，这里就会有记录。'; }
+      else { h.textContent = '把大脑留给更重要的事'; pp.textContent = '一句话写下安排，时间与分组交给魔方。'; }
+    }
+    var oldScroll = els.taskScroll.scrollTop;
     els.taskList.innerHTML = '';
     els.taskList.appendChild(fragment);
     if (!options.keepScroll) els.taskScroll.scrollTop = oldScroll;
@@ -1100,14 +1180,15 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     var html = '<div class="grabber"></div>' +
       '<div class="sheet-head"><div class="sheet-badge badge-blue">' + ICON.pencil + '</div><div class="sheet-head-copy">' +
       '<div class="sheet-kicker">快速记录 · QUICK CAPTURE</div><h2 class="sheet-title" id="sheetTitle">要添加什么？</h2>' +
-      '<p class="sheet-sub">可以写「<b>明天下午3点 写周报 #工作</b>」，每行一项。时间和分组，交给魔方自动识别。</p></div></div>' +
+      '<p class="sheet-sub">可以写「<b>下周三下午3点 开会 #工作</b>」，每行一项。未来安排到了当天会自动上锁屏。</p></div></div>' +
       '<div class="input-wrap"><textarea id="addInput" class="write-area" rows="3" maxlength="600" enterkeyhint="enter" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="明天早上 10:30 小组开会 #工作" aria-label="待办内容"></textarea></div>' +
       '<label class="field-label" for="addCategory">放进哪个分组（可自己打新分组）</label><input id="addCategory" class="text-field" type="text" maxlength="12" autocomplete="off" placeholder="例如 重要">' +
       '<div class="parse-preview" id="parsePreview" aria-live="polite"></div>' +
       '<div class="examples" aria-label="试试这些例子"><span class="examples-label">试一句</span>' +
       '<button class="example-chip" type="button" data-example="明早10:30 小组开会 #工作">明早 10:30 小组开会 #工作</button>' +
       '<button class="example-chip" type="button" data-example="今晚8点 去跑步 #运动">今晚 8 点 去跑步 #运动</button>' +
-      '<button class="example-chip" type="button" data-example="后天 记得交房租 #生活">后天 记得交房租 #生活</button></div>' +
+      '<button class="example-chip" type="button" data-example="后天 记得交房租 #生活">后天 记得交房租 #生活</button>' +
+      '<button class="example-chip" type="button" data-example="下周三下午3点 开会 #工作">下周三下午3点 开会 #工作</button></div>' +
       '<div class="sheet-actions"><button class="btn-quiet" id="addCancel" type="button">取消</button><button class="btn-primary" id="addSubmit" type="button" disabled>完成</button></div>';
     openOverlay('add', html);
     var input = document.getElementById('addInput');
@@ -1154,7 +1235,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       if (!items.length) { showToast('请先写下具体要做的事'); haptic('error'); return; }
       var stamp = Date.now();
       items.forEach(function (it, i) {
-        var task = { id: uid('task'), title: it.title.slice(0, 120), category: it.category, due: it.due ? new Date(it.due).toISOString() : null, completed: false, completedAt: null, createdAt: stamp + i };
+        var task = { id: uid('task'), title: it.title.slice(0, 120), category: it.category, due: it.due ? new Date(it.due).toISOString() : null, completed: false, completedAt: null, createdAt: stamp + i, priority: 'medium', note: '' };
         state.tasks.push(task); ui.newIds.push(task.id);
       });
       state.updatedAt = stamp; saveState(); closeOverlay(); render();
@@ -1271,7 +1352,12 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     var html = '<div class="grabber"></div><div class="sheet-head"><div class="sheet-badge badge-violet">' + ICON.cube + '</div><div class="sheet-head-copy"><div class="sheet-kicker">调整指令 · EDIT</div><h2 class="sheet-title" id="sheetTitle">编辑事项</h2><p class="sheet-sub">改一个字，或把它安排到更合适的时间。</p></div><button class="icon-close" id="editClose" type="button" aria-label="关闭">' + ICON.close + '</button></div>' +
       '<label class="field-label" for="editTitle">要做什么</label><input id="editTitle" class="text-field" type="text" maxlength="120" autocomplete="off" value="' + esc(task.title) + '">' +
       '<label class="field-label" for="editDue">什么时候（留空＝待安排）</label><input id="editDue" class="text-field" type="datetime-local" value="' + esc(P.dateTimeLocalValue(task.due)) + '">' +
-      '<label class="field-label" for="editCategory">放进哪个分组</label><input id="editCategory" class="text-field" type="text" maxlength="12" autocomplete="off" value="' + esc(task.category) + '" aria-describedby="editNote"><div class="cat-picks" id="catPicks">' + picks + '</div><p class="edit-note" id="editNote">输入自定义分组也可以，例如「阅读」「生活」。最多 12 个字。</p>' +
+      '<label class="field-label" for="editCategory">放进哪个分组</label><input id="editCategory" class="text-field" type="text" maxlength="12" autocomplete="off" value="' + esc(task.category) + '" aria-describedby="editNote"><div class="cat-picks" id="catPicks">' + picks + '</div>' +
+      '<label class="field-label">分组颜色</label><div class="cat-picks" id="colorPicks">' + swatches + '</div>' +
+      '<label class="field-label">优先级</label><div class="pri-picks" id="priPicks">' +
+      ['high|高', 'medium|中', 'low|低'].map(function (kv) { var parts = kv.split('|'); return '<button class="cat-pick' + ((task.priority || 'medium') === parts[0] ? ' is-active' : '') + '" type="button" data-pri="' + parts[0] + '">' + parts[1] + '</button>'; }).join('') + '</div>' +
+      '<label class="field-label" for="editNoteInput">备注</label><input id="editNoteInput" class="text-field" type="text" maxlength="200" autocomplete="off" placeholder="补充一句，列表里小字显示" value="' + esc(task.note || '') + '">' +
+      '<p class="edit-note" id="editNote">输入自定义分组也可以，例如「阅读」「生活」。最多 12 个字。</p>' +
       '<div class="sheet-actions"><button class="btn-danger-soft" id="editDelete" type="button">删除</button><button class="btn-quiet" id="editCancel" type="button">取消</button><button class="btn-primary" id="editSave" type="button">保存</button></div>';
     openOverlay('edit', html);
     var titleInput = document.getElementById('editTitle');
@@ -1286,6 +1372,13 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     });
     categoryInput.addEventListener('input', syncPicks);
     var pickedColor = null;
+    var pickedPriority = task.priority || 'medium';
+    Array.prototype.forEach.call(document.querySelectorAll('#priPicks [data-pri]'), function (btn) {
+      btn.addEventListener('click', function () {
+        pickedPriority = btn.dataset.pri; haptic('selection');
+        Array.prototype.forEach.call(document.querySelectorAll('#priPicks [data-pri]'), function (b) { b.classList.toggle('is-active', b === btn); });
+      });
+    });
     Array.prototype.forEach.call(document.querySelectorAll('#colorPicks [data-color]'), function (btn) {
       btn.addEventListener('click', function () { pickedColor = btn.dataset.color; haptic('selection'); showToast('已选颜色，保存生效'); });
     });
@@ -1304,6 +1397,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       if (!dueInput.value) newDue = null;
       else { var parsed = new Date(dueInput.value); if (isNaN(parsed.getTime())) { showToast('时间格式无法识别'); haptic('error'); dueInput.focus(); return; } newDue = parsed.toISOString(); }
       target.title = newTitle.slice(0, 120); target.category = newCategory; target.due = newDue;
+      target.priority = pickedPriority; target.note = document.getElementById('editNoteInput').value.trim().slice(0, 200);
       if (pickedColor) { state.settings = state.settings || {}; state.settings.catColors = state.settings.catColors || {}; state.settings.catColors[newCategory] = pickedColor; }
       state.updatedAt = Date.now(); saveState(); closeOverlay(); render(); haptic('success'); showToast('已保存修改');
     });
@@ -1317,7 +1411,8 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       '<div class="guide-list">' +
       '<div class="guide-card"><div class="guide-num">01</div><div class="guide-copy"><h3>写下一句话</h3><p>点左下的笔，写 <code>明天下午3点 写周报 #工作</code>。支持多行，每行就是一件待办。</p></div></div>' +
       '<div class="guide-card"><div class="guide-num">02</div><div class="guide-copy"><h3>时间与分组自动归位</h3><p>「明天、后天、今晚、10:30、下午3点」都能识别；<code>#工作</code> 会变成分组，没写标签就放进「其他」。</p></div></div>' +
-      '<div class="guide-card"><div class="guide-num">03</div><div class="guide-copy"><h3>在这一块面板里完成</h3><p>点事项右侧可编辑；点左边圆圈直接完成；点右下的 ✓ 一次勾选多件已完成的事。</p></div></div></div>' +
+      '<div class="guide-card"><div class="guide-num">03</div><div class="guide-copy"><h3>在这一块面板里完成</h3><p>点事项右侧可编辑；点左边圆圈直接完成；点右下的 ✓ 一次勾选多件已完成的事。</p></div></div>' +
+      '<div class="guide-card"><div class="guide-num">04</div><div class="guide-copy"><h3>提前写下周安排</h3><p>写 <code>下周三下午3点 开会</code> 或 <code>12月25日 交报告</code>，在「本周」视图里按天看；锁屏只显示今天的，到了那天经每日刷新自动出现。</p></div></div></div>' +
       '<p class="guide-note">小提示：只写「下午3点」时，如果今天已经过了 3 点，会自动安排到明天。所有数据只保存在本机。</p>' +
       '<div class="data-actions"><button class="data-btn" id="resetDemo" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>恢复视频同款示例</button><button class="data-btn is-danger" id="clearDone" type="button"' + (done ? '' : ' disabled') + '>清除已完成 (' + done + ')</button></div>' +
       '<div class="version-line">羊羊指令 ' + VERSION + ' · 离线运行 · 独立应用，不改系统锁屏</div>';
@@ -1349,6 +1444,15 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-open-add]'), function (btn) { btn.addEventListener('click', function () { openAdd(''); }); });
   els.checkBtn.addEventListener('click', openCheck);
+  var viewTabs = document.getElementById('viewTabs');
+  if (viewTabs) viewTabs.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-view]'); if (!btn) return;
+    ui.view = btn.dataset.view; haptic('selection');
+    Array.prototype.forEach.call(viewTabs.querySelectorAll('[data-view]'), function (b) { b.classList.toggle('is-active', b === btn); });
+    els.taskScroll.scrollTop = 0; render();
+  });
+  var searchInput = document.getElementById('searchInput');
+  if (searchInput) searchInput.addEventListener('input', function () { ui.query = searchInput.value.trim(); render(); });
   els.howBtn.addEventListener('click', openHelp);
   els.overlay.addEventListener('click', function (e) { if (e.target === els.overlay) closeOverlay(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ui.sheet) closeOverlay(); });
