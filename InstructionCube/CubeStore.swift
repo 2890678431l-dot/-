@@ -623,8 +623,8 @@ enum CubeStore {
         drawText(title, x: x + 90 * f, y: y, width: width - 90 * f - timeW,
                  font: taskFont(state, 54, weight: .medium), color: taskColor(state, alpha: alpha))
         if let due = dueDate(task) {
-            let f = DateFormatter(); f.dateFormat = "HH:mm"
-            var label = f.string(from: due)
+            let fmt = DateFormatter(); fmt.dateFormat = "HH:mm"
+            var label = fmt.string(from: due)
             if showDate {
                 let d2 = DateFormatter(); d2.dateFormat = "M月d日"
                 label = d2.string(from: due) + " " + label
@@ -784,8 +784,8 @@ enum CubeStore {
                 if y > bottom - 80 * f { break }
                 var label = ""
                 if let d = dueDate(task) {
-                    let f = DateFormatter(); f.dateFormat = "M月d日"
-                    label = wd[cal.component(.weekday, from: d) - 1] + " " + f.string(from: d)
+                    let fmt = DateFormatter(); fmt.dateFormat = "M月d日"
+                    label = wd[cal.component(.weekday, from: d) - 1] + " " + fmt.string(from: d)
                 }
                 drawText(label, x: margin, y: y + 4 * f, width: 300,
                          font: taskFont(state, 40), color: taskColor(state, alpha: 0.6))
@@ -1156,8 +1156,8 @@ enum CubeStore {
                 if y > bottom - 80 * f { break }
                 var label = ""
                 if let d = dueDate(task) {
-                    let f = DateFormatter(); f.dateFormat = "M月d日"
-                    label = wd[cal.component(.weekday, from: d) - 1] + " " + f.string(from: d)
+                    let fmt = DateFormatter(); fmt.dateFormat = "M月d日"
+                    label = wd[cal.component(.weekday, from: d) - 1] + " " + fmt.string(from: d)
                 }
                 drawText(label, x: margin, y: y + 4 * f, width: 320 * f,
                          font: taskFont(state, 40), color: taskColor(state, alpha: 0.6))
