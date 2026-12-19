@@ -471,6 +471,32 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 .cd-form input[type=text]{flex:1.2} .cd-form input[type=date]{flex:1}
 .cd-add{flex:none;height:44px;padding:0 16px;border-radius:13px;background:linear-gradient(180deg,#5594ff,#2e71f2);color:#fff;font-weight:650;font-size:14px}
 .repeat-tag{flex:none;font-size:10.5px;font-weight:650;color:#2e60bd;background:rgba(75,131,246,.12);padding:2px 6px;border-radius:7px;white-space:nowrap}
+
+.top-actions{display:flex;gap:7px;align-items:center}
+.tut-entry{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;padding:13px 14px;border-radius:16px;background:linear-gradient(135deg,rgba(85,148,255,.16),rgba(62,215,172,.14));border:1px solid rgba(46,113,242,.18);text-align:left}
+.tut-entry b{font-size:14.5px;color:#1c263b;display:block}
+.tut-entry small{font-size:11.5px;color:rgba(24,37,60,.55);display:block;margin-top:1px}
+.tut-entry .tut-arrow{margin-left:auto;color:#2e71f2;font-size:18px;font-weight:700}
+.tut-group{margin-top:18px}
+.tut-group>h3{margin:0 2px 8px;font-size:13px;font-weight:700;letter-spacing:.04em;color:rgba(24,37,60,.5)}
+.tut-list{border-radius:18px;background:rgba(255,255,255,.5);border:1px solid rgba(23,35,62,.06);overflow:hidden}
+.tut-item{border-top:1px solid rgba(23,35,62,.06)}
+.tut-item:first-child{border-top:none}
+.tut-head{display:flex;align-items:center;gap:11px;width:100%;padding:13px 14px;text-align:left;background:none}
+.tut-ico{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:17px;font-weight:750;color:#2e71f2;background:rgba(85,148,255,.14)}
+.tut-item:nth-child(2n) .tut-ico{color:#0b9b78;background:rgba(62,215,172,.15)}
+.tut-item:nth-child(3n) .tut-ico{color:#7a4de8;background:rgba(154,123,255,.15)}
+.tut-head-copy{flex:1;min-width:0}
+.tut-head-copy b{font-size:14.5px;color:#1c263b;display:block}
+.tut-head-copy small{font-size:11.5px;color:rgba(24,37,60,.52);display:block;margin-top:1px;line-height:1.45}
+.tut-chev{flex:none;color:rgba(24,37,60,.35);font-size:16px;font-weight:700;transition:transform .2s}
+.tut-item.is-open .tut-chev{transform:rotate(90deg)}
+.tut-body{padding:2px 14px 15px 61px}
+.tut-body ol{margin:0;padding-left:17px}
+.tut-body li{font-size:13px;line-height:1.65;color:rgba(24,37,60,.72);margin-bottom:5px}
+.tut-body p{margin:7px 0 0;font-size:12.5px;line-height:1.6;color:rgba(24,37,60,.58)}
+.tut-body code{padding:1px 5px;border-radius:5px;background:rgba(32,71,138,.08);color:#294e94;font-family:inherit;font-size:12px;font-weight:650}
+.tut-body .warn{color:#c23a4b;font-weight:650}
 </style>
 </head>
 <body>
@@ -488,9 +514,14 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
           </span>
           <span class="brand-copy"><strong>羊羊指令</strong><small>YANGYANG</small></span>
         </div>
-        <button class="glass-pill" id="howBtn" type="button" aria-label="玩法与数据设置">
-          <span class="help-dot">?</span><span>设置</span>
-        </button>
+        <div class="top-actions">
+          <button class="glass-pill" id="tutorialBtn" type="button" aria-label="打开教程">
+            <span class="help-dot">书</span><span>教程</span>
+          </button>
+          <button class="glass-pill" id="howBtn" type="button" aria-label="玩法与数据设置">
+            <span class="help-dot">?</span><span>设置</span>
+          </button>
+        </div>
       </div>
       <div class="hero-clock">
         <div class="date-line" id="todayLabel">正在读取日期</div>
@@ -933,7 +964,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 
   var P = window.CubeParser;
   var STORE_KEY = 'zhiling-mofang.state.v1';
-  var VERSION = '1.7.2';
+  var VERSION = '1.7.3';
   var MIN = 60000;
   function postNativeDiagnostic(text) {
     try {
@@ -959,7 +990,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 
   var els = {};
   ['todayLabel', 'clock', 'boardDate', 'pendingSummary', 'taskScroll', 'taskList', 'emptyState',
-    'dockText', 'toast', 'toastText', 'overlay', 'sheet', 'addBtn', 'checkBtn', 'howBtn',
+    'dockText', 'toast', 'toastText', 'overlay', 'sheet', 'addBtn', 'checkBtn', 'howBtn', 'tutorialBtn',
     'addBtn', 'howBtn'].forEach(function (id) { els[id] = document.getElementById(id); });
 
   var ui = { view: 'today', query: '', monthDay: null, sheet: null, sheetToken: 0, checkDraft: null, freshId: null, newIds: [], clearArmed: false, clearTimer: null, toastTimer: null, minuteKey: '', editingId: null };
@@ -1646,6 +1677,140 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     });
   }
 
+
+  // ---------- 教程 ----------
+  function openTutorial() {
+    var groups = [
+      ['可选锁屏操作', [
+        ['▦', '设置锁屏小组件', '不用解锁，锁屏上看今天的待办', [
+          '长按锁屏，点「自定」，选锁屏那张',
+          '点时间下面的小组件区域，点加号',
+          '搜「羊羊指令」，选一个尺寸添加',
+          '点右上角完成，锁屏上就能看到今天的待办'
+        ], '小组件只是看的；要新增和勾选，接着看下面两条。'],
+        ['⚡', '设置锁屏底部按钮', '锁屏左下右下两个按钮，换成添加和勾选', [
+          '先按下面两条把「添加」和「勾选」快捷指令建好',
+          '长按锁屏，点「自定」，选锁屏那张',
+          '点左下角按钮，换成「羊羊待办·添加」快捷指令',
+          '点右下角按钮，换成「羊羊待办·勾选」快捷指令',
+          '点完成。以后在锁屏点按钮就能加待办、勾完成，不用解锁'
+        ], '底部按钮要 iPhone X 以后机型才有；老机型就打开 App 操作。'],
+        ['＋', '新增待办（建添加快捷指令）', '锁屏点一下，写一句就加上', [
+          '打开「快捷指令」App，新建一个，名字起「羊羊待办·添加」',
+          '添加动作，搜「羊羊待办·添加」选它',
+          '「要添加什么」那一项长按，选「每次均询问」变量',
+          '「放进哪个分组」同样长按，选「每次均询问」变量',
+          '后面再接一个动作「设定墙纸」，只选锁屏',
+          '设定墙纸里显示预览、裁剪到主体、易读性模糊，三个开关全部关掉',
+          '保存。锁屏点它：先问添加什么，再问放哪个分组，填已有分组或直接打新分组名都行'
+        ], '<span class="warn">注意：</span>「每次均询问」一定要长按选出来的蓝色变量块，千万别把这几个字打成文字，打成文字就不弹窗了。写法例子：<code>下周三下午3点 开会</code>。'],
+        ['✓', '完成待办（建勾选快捷指令）', '锁屏点一下，选一项就勾掉', [
+          '新建快捷指令，名字起「羊羊待办·勾选」',
+          '添加动作，搜「羊羊待办·勾选」选它',
+          '要填的那一项长按，选「每次询问」变量，运行时系统直接弹清单让你选',
+          '后面接「设定墙纸」，只选锁屏，预览、裁剪、模糊三个开关全关',
+          '保存，就这两步。不要再加「待办列表」和「从列表中选取」，那是旧法子'
+        ], '勾选清单只给今天和以前的，提前排的未来安排不会出现，不怕勾错。']
+      ]],
+      ['可选增强', [
+        ['▤', '设置多个卡片', '一张锁屏上摆好几张卡', [
+          '打开羊羊指令，点右上角「设置」',
+          '找到「锁屏卡片拼搭」，四个开关：今日待办、本周安排、倒数日、完成统计',
+          '想显示哪张就开哪张，不想看的关掉',
+          '运行一次锁屏刷新快捷指令，锁屏就按新拼法换上'
+        ], '经典主题按开关拼卡；其他主题底部至少会显示倒数日和完成统计。'],
+        ['图', '设置自定义壁纸', '用自己的照片当锁屏背景', [
+          '新建快捷指令，名字起「羊羊待办·换背景」',
+          '第一个动作「选择照片」',
+          '接「羊羊待办·设背景」，长按选取，选变量里的照片',
+          '再接「设定墙纸」，只选锁屏，预览、裁剪、模糊三个开关全关',
+          '运行它选一张照片，待办就印在你自己的照片上'
+        ], '主屏幕壁纸可以随便换，不影响锁屏待办。'],
+        ['↕', '调整卡片位置和大小', '卡片挡脸了，挪一挪、缩一缩', [
+          '挪位置：新建快捷指令「羊羊待办·调位置」，动作搜「羊羊待办·位置」',
+          '上下、左右都选每次询问，后面接「设定墙纸」只选锁屏',
+          '填数字：上下负数往上、正数往下；左右负数往左、正数往右。比如上下填 200 就是往下挪一截',
+          '调大小：App 设置的「边框」区，拖「边框宽度」和「整体缩放」两个滑杆，80% 到 110%',
+          '改完运行一次锁屏刷新看效果，不合适再调'
+        ], '位置和大小叠加生效，互不冲突。'],
+        ['◷', '设置自动化（每天自动刷新）', '提前排的安排，到了那天自己上锁屏', [
+          '先建刷新快捷指令：「羊羊待办·刷新」动作，后面接「设定墙纸」只选锁屏，三个开关全关',
+          '打开「快捷指令」，底部点「自动化」，新建个人自动化',
+          '选「特定时间」，设每天 00:05',
+          '动作选「运行快捷指令」，选刚才的刷新快捷指令',
+          '设成立即执行，运行时通知关掉'
+        ], '<span class="warn">注意：</span>自动化里要用「运行快捷指令」选刷新，不要直接加刷新动作，这样才连壁纸一起换。设好后，提前排的安排到了当天早上自动出现在锁屏。']
+      ]],
+      ['这样写更顺手', [
+        ['月', '提前排本月安排', '今天把整月的事先排好', [
+          '只写日子放句首：<code>20号去体检</code>、<code>25号准备材料</code>',
+          '这个月还没到的日子排这个月，已经过了自动顺延下个月',
+          '写下个月：<code>下个月5号交房租</code>',
+          '写下周：<code>下周三下午3点 开会</code>；写具体日期：<code>12月25日 交报告</code>',
+          'App 里点「本月」视图，月历上哪天有安排会打点，点那天看详情'
+        ], '未来安排平时不占锁屏，到了当天靠每天 00:05 自动刷新出现。'],
+        ['↻', '重复任务', '每天每周的事，勾掉自动排下一期', [
+          '写 <code>每天早上8点 晨跑</code>、<code>每周五 交周报</code>、<code>每月5号 交房租</code>',
+          '也可以点开一条事项编辑，在「重复」里选每天、每周、每月',
+          '勾掉这一期，下一期自动排好，锁屏勾选也一样'
+        ], '取消完成不会撤掉已生成的下一期，不想要了手动删那条。'],
+        ['◐', '锁屏主题和边框', '五种样子，挑顺眼的', [
+          'App 设置里「锁屏主题」五种：经典卡片、周视图、本月月历、任务日程、分组卡片，点一下就换',
+          '周视图和任务日程会显示未来几天的安排；经典、月历、分组卡片只显示今天的',
+          '「液态玻璃边框」开关：开是半透明玻璃卡带亮边，关掉就是纯文字直接印在壁纸上',
+          '边框宽度和整体缩放滑杆调大小，改完运行锁屏刷新生效'
+        ], '']
+      ]],
+      ['常见问题', [
+        ['？', '删了任务，锁屏还在', '不是没同步，刷新一次就好', [
+          '锁屏是一张壁纸图，App 里删掉或改完，壁纸不会自己变',
+          '运行一次「羊羊待办·刷新」快捷指令，锁屏就换成最新清单',
+          '每天 00:05 的自动化也会兜底换一次'
+        ], ''],
+        ['？', '快捷指令不弹窗问我', '多半是把变量打成文字了', [
+          '打开那个快捷指令，点开动作看要填的那一项',
+          '如果显示的是普通文字「每次询问」，删掉它',
+          '长按那一项，选「每次均询问」，出来的是蓝色变量块才对'
+        ], ''],
+        ['？', 'App 和锁屏数据对不上', '检查证书和系统版本', [
+          '签名证书得支持 App Group，不然 App 和锁屏各存一份、对不上',
+          '系统要 iOS 16 以上；锁屏底部按钮要 iPhone X 以后机型',
+          '自己签名好的文件绑自己手机，别人装不了；给别人用要发未签名文件，对方自己签'
+        ], '']
+      ]]
+    ];
+    var html = '<div class="grabber"></div><div class="sheet-head"><div class="sheet-badge badge-blue">' + ICON.cube + '</div><div class="sheet-head-copy"><div class="sheet-kicker">教程 · GUIDE</div><h2 class="sheet-title" id="sheetTitle">怎么玩</h2><p class="sheet-sub">点开一条看步骤，照着做就行。锁屏操作都是可选的，不设也能在 App 里用。</p></div><button class="icon-close" id="tutorialClose" type="button" aria-label="关闭">' + ICON.close + '</button></div>' +
+      groups.map(function (g) {
+        return '<div class="tut-group"><h3>' + g[0] + '</h3><div class="tut-list">' +
+          g[1].map(function (it) {
+            return '<div class="tut-item"><button class="tut-head" type="button" aria-expanded="false"><span class="tut-ico">' + it[0] + '</span><span class="tut-head-copy"><b>' + it[1] + '</b><small>' + it[2] + '</small></span><span class="tut-chev">›</span></button>' +
+              '<div class="tut-body" hidden><ol>' + it[3].map(function (step) { return '<li>' + step + '</li>'; }).join('') + '</ol>' +
+              (it[4] ? '<p>' + it[4] + '</p>' : '') + '</div></div>';
+          }).join('') + '</div></div>';
+      }).join('') +
+      '<p class="guide-note">所有数据只保存在本机。改了主题、卡片、大小后，运行一次锁屏刷新快捷指令（或等每天 00:05 自动刷新）锁屏才会换。</p>' +
+      '<div class="version-line">羊羊指令 ' + VERSION + ' · 离线运行</div>';
+    openOverlay('tutorial', html);
+    document.getElementById('tutorialClose').addEventListener('click', closeOverlay);
+    Array.prototype.forEach.call(els.sheet.querySelectorAll('.tut-item'), function (item) {
+      var head = item.querySelector('.tut-head');
+      head.addEventListener('click', function () {
+        var wasOpen = item.classList.contains('is-open');
+        Array.prototype.forEach.call(els.sheet.querySelectorAll('.tut-item.is-open'), function (o) {
+          o.classList.remove('is-open');
+          o.querySelector('.tut-body').hidden = true;
+          o.querySelector('.tut-head').setAttribute('aria-expanded', 'false');
+        });
+        if (!wasOpen) {
+          item.classList.add('is-open');
+          item.querySelector('.tut-body').hidden = false;
+          head.setAttribute('aria-expanded', 'true');
+          haptic('selection');
+        }
+      });
+    });
+  }
+
   // ---------- 玩法与数据 ----------
   function openHelp() {
     var done = state.tasks.filter(function (t) { return t.completed; }).length;
@@ -1678,6 +1843,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       return '<div class="cd-row"><span class="cd-name">' + esc(c.name) + '</span><span class="cd-date">' + esc(c.date) + '</span><span class="cd-days">' + esc(countdownText(c, now)) + '</span><button class="cd-del" type="button" data-cd-del="' + esc(c.id) + '" aria-label="删除倒数日">×</button></div>';
     }).join('') || '<p class="guide-note">还没有倒数日。加一个发工资、过年、生日，锁屏上天天能看到还剩几天。</p>';
     var html = '<div class="grabber"></div><div class="sheet-head"><div class="sheet-badge badge-green">' + ICON.refresh + '</div><div class="sheet-head-copy"><div class="sheet-kicker">设置 · SETTINGS</div><h2 class="sheet-title" id="sheetTitle">锁屏与显示</h2><p class="sheet-sub">选好主题和卡片，运行一次锁屏刷新快捷指令就换上。</p></div><button class="icon-close" id="helpClose" type="button" aria-label="关闭">' + ICON.close + '</button></div>' +
+      '<button class="tut-entry" id="helpTutorial" type="button"><span><b>教程：锁屏怎么设置</b><small>小组件、底部按钮、快捷指令、自动化，一步一步来</small></span><span class="tut-arrow">›</span></button>' +
       '<div class="set-sec"><h3>锁屏主题</h3><p>周视图和任务日程会显示未来几天的安排；经典、本月月历、分组卡片锁屏只显示今天的（月历打点除外）。</p><div class="theme-grid">' +
       themes.map(function(t){ return '<button class="theme-opt' + ((st.lockStyle||'classic')===t[0]?' is-active':'') + '" type="button" data-theme="' + t[0] + '"><span class="theme-prev">' + prevBars[t[0]] + '</span><span>' + t[1] + '</span><small>' + t[2] + '</small></button>'; }).join('') +
       '</div></div>' +
@@ -1707,6 +1873,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       '<div class="version-line">羊羊指令 ' + VERSION + ' · 离线运行</div>';
     openOverlay('help', html);
     document.getElementById('helpClose').addEventListener('click', closeOverlay);
+    document.getElementById('helpTutorial').addEventListener('click', openTutorial);
     Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-theme]'), function(btn){
       btn.addEventListener('click', function(){
         st.lockStyle = btn.dataset.theme; saveState(); haptic('selection');
@@ -1792,6 +1959,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   var searchInput = document.getElementById('searchInput');
   if (searchInput) searchInput.addEventListener('input', function () { ui.query = searchInput.value.trim(); render(); });
   els.howBtn.addEventListener('click', openHelp);
+  if (els.tutorialBtn) els.tutorialBtn.addEventListener('click', openTutorial);
   els.overlay.addEventListener('click', function (e) { if (e.target === els.overlay) closeOverlay(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ui.sheet) closeOverlay(); });
   function syncViewport() {
