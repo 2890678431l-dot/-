@@ -25,7 +25,7 @@ workflows:
           test -n "$APP"
           mkdir -p Payload
           cp -R "$APP" Payload/InstructionCube.app
-          zip -r InstructionCube-unsigned.ipa Payload
-          cp InstructionCube-unsigned.ipa InstructionCube.ipa
+          zip -r InstructionCube.ipa Payload
+          zip InstructionCube.zip InstructionCube.ipa
     artifacts:
-      - InstructionCube.ipa
+      - InstructionCube.zip
