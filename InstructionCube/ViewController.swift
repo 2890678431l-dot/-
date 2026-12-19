@@ -20,6 +20,11 @@ class ViewController: UIViewController, WKScriptMessageHandler {
                                       injectionTime: .atDocumentStart, forMainFrameOnly: true)
             ucc.addUserScript(script)
         }
+        if let bg = CubeStore.backgroundThumbnailDataURI() {
+            let script = WKUserScript(source: "window.__cubeBg = \"\(bg)\";",
+                                      injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            ucc.addUserScript(script)
+        }
         config.userContentController = ucc
 
         webView = WKWebView(frame: view.bounds, configuration: config)

@@ -1163,6 +1163,19 @@ enum CubeStore {
         guard let url = backgroundURL(), let data = try? Data(contentsOf: url) else { return nil }
         return UIImage(data: data)
     }
+    // Small thumbnail of the custom photo so the Discover theme previews can show the real wallpaper.
+    static func backgroundThumbnailDataURI() -> String? {
+        guard let img = backgroundImage() else { return nil }
+        let targetW: CGFloat = 360
+        var thumb = img
+        if img.size.width > targetW {
+            let scale = targetW / img.size.width
+            let size = CGSize(width: targetW, height: img.size.height * scale)
+            thumb = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        }
+        guard let data = thumb.jpegData(compressionQuality: 0.6) else { return nil }
+        return "data:image/jpeg;base64," + data.base64EncodedString()
+    }
     static func setBackground(_ image: UIImage) -> Bool {
         // downscale to wallpaper width to keep storage small
         let targetW: CGFloat = 1290
