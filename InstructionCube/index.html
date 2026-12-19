@@ -407,6 +407,18 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 .pri-high { background:#ff6274; box-shadow:0 0 8px rgba(255,98,116,.6); }
 .pri-low { background:rgba(238,242,255,.3); }
 .pri-picks { display:flex; gap:6px; margin-top:8px; }
+
+.cal { padding:4px 23px 10px; }
+.cal-head { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:650; color:rgba(240,244,255,.8); padding:2px 2px 8px; }
+.cal-all { font-size:12px; color:#7ce8c2; font-weight:600; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+.cal-dow { text-align:center; font-size:11px; color:rgba(238,242,255,.4); padding:2px 0; }
+.cal-day { position:relative; height:38px; border-radius:11px; font-size:13.5px; font-weight:550; color:rgba(240,244,255,.75); background:rgba(255,255,255,.04); }
+.cal-day.is-today { outline:1.5px solid #7ce8c2; color:#fff; }
+.cal-day.is-selected { background:rgba(237,243,255,.92); color:#10182c; }
+.cal-day .dot { position:absolute; left:50%; bottom:5px; transform:translateX(-50%); width:5px; height:5px; border-radius:50%; background:#ffb34d; }
+.cal-day.is-selected .dot { background:#f04461; }
+.cal-empty { height:38px; }
   </style>
 </head>
 <body>
@@ -441,7 +453,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       </div>
       <div class="view-tabs" id="viewTabs" role="tablist" aria-label="视图切换">
         <button class="view-tab is-active" type="button" data-view="today">今天</button>
-        <button class="view-tab" type="button" data-view="week">本周</button>
+        <button class="view-tab" type="button" data-view="month">本月</button>
         <button class="view-tab" type="button" data-view="all">全部</button>
         <button class="view-tab" type="button" data-view="done">已完成</button>
       </div>
@@ -545,6 +557,11 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
   var ISO_DATE_RE = /(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/;
   var SLASH_DATE_RE = /(?:^|\s)(\d{1,2})\/(\d{1,2})(?=\s|$|[^\d])/;
   var WEEKDAY_RE = /(下下周|下周|本周|这周|周|下下星期|下星期|本星期|这星期|星期)([一二三四五六日天])/;
+  // 只写日子：「20号去体检」「25号准备材料」「下个月5号交房租」。
+  // 只认句首的 N号（或 N号+时段/钟点），避免误伤「买20号电池」这类标题里的数字。
+  var NEXT_MONTH_DAY_RE = /下个?月\s*(\d{1,2})[号日]/;
+  var DAY_ONLY_RE = /(?:^|\s)(\d{1,2})号(?=\s*(?:上午|下午|晚上|早上|中午|\d{1,2}[:：点]|去|准备|交|开|买|办|看|做|提|还|缴|约|参加|记得|提醒))/;
+  var DAY_ONLY_START_RE = /^\s*(\d{1,2})号(?=[^\d]|$)/;
   var RELATIVE_DAYS_RE = /([一二两三四五六七八九十\d]+)\s*天(?:之)?后/;
   var RELATIVE_HOURS_RE = /([一二两三四五六七八九十\d]+)\s*(?:个)?小时(?:之)?后/;
   var RELATIVE_MINUTES_RE = /([一二两三四五六七八九十\d]+)\s*分钟(?:之)?后/;
@@ -643,6 +660,25 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       if (sdate.getMonth() === +m[1] - 1 && sdate.getDate() === +m[2]) {
         if (startOfDay(sdate).getTime() < baseDay.getTime()) sdate.setFullYear(now.getFullYear() + 1);
         date = startOfDay(sdate); dateCertain = true; dateMatch = m;
+      }
+    }
+    if (!date && (m = NEXT_MONTH_DAY_RE.exec(text))) {
+      var nmDay = parseInt(m[1], 10);
+      var nm = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      var nmLast = new Date(nm.getFullYear(), nm.getMonth() + 1, 0).getDate();
+      if (nmDay >= 1 && nmDay <= nmLast) { date = new Date(nm.getFullYear(), nm.getMonth(), nmDay); dateCertain = true; dateMatch = m; }
+    }
+    if (!date && ((m = DAY_ONLY_RE.exec(text)) || (m = DAY_ONLY_START_RE.exec(text)))) {
+      var onlyDay = parseInt(m[1], 10);
+      if (onlyDay >= 1 && onlyDay <= 31) {
+        // 本月还没到就是本月，过了顺延下月；月份没有这一天就再往后找
+        for (var k = 0; k < 3 && !date; k++) {
+          var cand = new Date(now.getFullYear(), now.getMonth() + k, 1);
+          var last = new Date(cand.getFullYear(), cand.getMonth() + 1, 0).getDate();
+          if (onlyDay > last) continue;
+          var candDay = new Date(cand.getFullYear(), cand.getMonth(), onlyDay);
+          if (startOfDay(candDay).getTime() >= baseDay.getTime()) { date = startOfDay(candDay); dateCertain = true; dateMatch = m; }
+        }
       }
     }
     if (!date && (m = WEEKDAY_RE.exec(text))) {
@@ -838,7 +874,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     'dockText', 'toast', 'toastText', 'overlay', 'sheet', 'addBtn', 'checkBtn', 'howBtn',
     'addBtn', 'howBtn'].forEach(function (id) { els[id] = document.getElementById(id); });
 
-  var ui = { view: 'today', query: '', sheet: null, sheetToken: 0, checkDraft: null, freshId: null, newIds: [], clearArmed: false, clearTimer: null, toastTimer: null, minuteKey: '', editingId: null };
+  var ui = { view: 'today', query: '', monthDay: null, sheet: null, sheetToken: 0, checkDraft: null, freshId: null, newIds: [], clearArmed: false, clearTimer: null, toastTimer: null, minuteKey: '', editingId: null };
   var state = null;
   var memoryFallback = false;
 
@@ -1079,26 +1115,46 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     var rateBase = doneToday.length + pendingToday.length;
     var rate = rateBase ? Math.round(doneToday.length / rateBase * 100) : 100;
     var statsEl = document.getElementById('statsLine');
-    if (statsEl) statsEl.textContent = '今日完成 ' + doneToday.length + ' 项 · 完成率 ' + rate + '% · 未来7天安排 ' + future7.length + ' 项';
+    var monthPending = tasks.filter(function (t) { var d = t.due ? new Date(t.due) : null; return !t.completed && d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && dueDayMs(t) >= todayStart; }).length;
+    if (statsEl) statsEl.textContent = '今日完成 ' + doneToday.length + ' 项 · 完成率 ' + rate + '% · 本月安排 ' + monthPending + ' 项 · 未来7天 ' + future7.length + ' 项';
     els.dockText.textContent = tasks.length ? '今天已完成 ' + doneToday.length + ' / ' + rateBase : '等待第一条指令';
 
     var shown = tasks.filter(matchesQuery);
     var fragment = document.createDocumentFragment();
     var visibleCount = 0;
-    if (ui.view === 'week') {
-      // 本周视图：逾期/待安排 + 未来14天按天分组，下周安排提前能看到
+    if (ui.view === 'month') {
+      // 本月视图：月历格子（有安排打点，点某天只看那天）+ 按天分组列表（本月及下月已排的）
+      var calWrap = document.createElement('div'); calWrap.className = 'cal';
+      var first = new Date(now.getFullYear(), now.getMonth(), 1);
+      var daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      var lead = (first.getDay() + 6) % 7; // 周一开头
+      var calHtml = '<div class="cal-head"><span>' + now.getFullYear() + '年' + (now.getMonth() + 1) + '月</span>' +
+        (ui.monthDay ? '<button class="cal-all" type="button" data-cal-all>看全部安排</button>' : '<span>点日期看那天</span>') + '</div><div class="cal-grid">';
+      '一二三四五六日'.split('').forEach(function (d) { calHtml += '<div class="cal-dow">' + d + '</div>'; });
+      for (var b = 0; b < lead; b++) calHtml += '<div class="cal-empty"></div>';
+      for (var dd = 1; dd <= daysInMonth; dd++) {
+        var dayMs2 = new Date(now.getFullYear(), now.getMonth(), dd).getTime();
+        var has = tasks.some(function (t) { return !t.completed && dueDayMs(t) === dayMs2; });
+        var cls = 'cal-day' + (dd === now.getDate() ? ' is-today' : '') + (ui.monthDay === dayMs2 ? ' is-selected' : '');
+        calHtml += '<button class="' + cls + '" type="button" data-cal-day="' + dayMs2 + '">' + dd + (has ? '<span class="dot"></span>' : '') + '</button>';
+      }
+      calHtml += '</div>';
+      calWrap.innerHTML = calHtml;
+      fragment.appendChild(calWrap);
+      visibleCount += 1; // 月历本身占位，不显示空状态
       var overdue = shown.filter(function (t) { return !t.completed && (dueDayMs(t) === null || dueDayMs(t) < todayStart); });
-      if (overdue.length) { fragment.appendChild(sectionEl('逾期 / 待安排', '#ffab98', overdue, now, overdue.length + ' 项')); visibleCount += overdue.length; }
-      for (var i = 0; i < 14; i++) {
+      if (!ui.monthDay && overdue.length) { fragment.appendChild(sectionEl('逾期 / 待安排', '#ffab98', overdue, now, overdue.length + ' 项')); }
+      // 按天分组：今天起本月剩余 + 下月已排的（最多往后 62 天）
+      for (var i = 0; i < 62; i++) {
         var day = P.addDays(P.startOfDay(now), i);
         var dayMs = day.getTime();
+        if (ui.monthDay && dayMs !== ui.monthDay) continue;
         var dayTasks = shown.filter(function (t) { return dueDayMs(t) === dayMs && (!t.completed || i === 0); });
         if (!dayTasks.length) continue;
         dayTasks.sort(function (a, b) { return (a.completed - b.completed) || ((a.due || '') < (b.due || '') ? -1 : 1); });
         var label = (i === 0 ? '今天' : i === 1 ? '明天' : i === 2 ? '后天' : P.shortWeek(day)) + ' · ' + (day.getMonth() + 1) + '月' + day.getDate() + '日';
         var pend = dayTasks.filter(function (t) { return !t.completed; }).length;
         fragment.appendChild(sectionEl(label, i === 0 ? '#7ce8c2' : '#5292ff', dayTasks, now, pend + ' 项待办'));
-        visibleCount += dayTasks.length;
       }
     } else if (ui.view === 'done') {
       var done = shown.filter(function (t) { return t.completed; }).sort(function (a, b) {
@@ -1124,7 +1180,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
     if (!visibleCount) {
       var h = els.emptyState.querySelector('h3'), pp = els.emptyState.querySelector('p');
       if (ui.query) { h.textContent = '没找到「' + ui.query + '」'; pp.textContent = '换个关键词试试。'; }
-      else if (ui.view === 'week') { h.textContent = '未来两周还没安排'; pp.textContent = '写「下周三下午3点 开会」，到了那天会自动上锁屏。'; }
+      else if (ui.view === 'month') { h.textContent = '本月还没安排'; pp.textContent = '写「20号去体检」「下个月5号交房租」，到了那天会自动上锁屏。'; }
       else if (ui.view === 'done') { h.textContent = '还没有已完成的事项'; pp.textContent = '完成一件，这里就会有记录。'; }
       else { h.textContent = '把大脑留给更重要的事'; pp.textContent = '一句话写下安排，时间与分组交给魔方。'; }
     }
@@ -1188,7 +1244,8 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       '<button class="example-chip" type="button" data-example="明早10:30 小组开会 #工作">明早 10:30 小组开会 #工作</button>' +
       '<button class="example-chip" type="button" data-example="今晚8点 去跑步 #运动">今晚 8 点 去跑步 #运动</button>' +
       '<button class="example-chip" type="button" data-example="后天 记得交房租 #生活">后天 记得交房租 #生活</button>' +
-      '<button class="example-chip" type="button" data-example="下周三下午3点 开会 #工作">下周三下午3点 开会 #工作</button></div>' +
+      '<button class="example-chip" type="button" data-example="下周三下午3点 开会 #工作">下周三下午3点 开会 #工作</button>' +
+      '<button class="example-chip" type="button" data-example="20号去体检 #生活">20号去体检 #生活</button></div>' +
       '<div class="sheet-actions"><button class="btn-quiet" id="addCancel" type="button">取消</button><button class="btn-primary" id="addSubmit" type="button" disabled>完成</button></div>';
     openOverlay('add', html);
     var input = document.getElementById('addInput');
@@ -1412,7 +1469,7 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
       '<div class="guide-card"><div class="guide-num">01</div><div class="guide-copy"><h3>写下一句话</h3><p>点左下的笔，写 <code>明天下午3点 写周报 #工作</code>。支持多行，每行就是一件待办。</p></div></div>' +
       '<div class="guide-card"><div class="guide-num">02</div><div class="guide-copy"><h3>时间与分组自动归位</h3><p>「明天、后天、今晚、10:30、下午3点」都能识别；<code>#工作</code> 会变成分组，没写标签就放进「其他」。</p></div></div>' +
       '<div class="guide-card"><div class="guide-num">03</div><div class="guide-copy"><h3>在这一块面板里完成</h3><p>点事项右侧可编辑；点左边圆圈直接完成；点右下的 ✓ 一次勾选多件已完成的事。</p></div></div>' +
-      '<div class="guide-card"><div class="guide-num">04</div><div class="guide-copy"><h3>提前写下周安排</h3><p>写 <code>下周三下午3点 开会</code> 或 <code>12月25日 交报告</code>，在「本周」视图里按天看；锁屏只显示今天的，到了那天经每日刷新自动出现。</p></div></div></div>' +
+      '<div class="guide-card"><div class="guide-num">04</div><div class="guide-copy"><h3>提前写本月安排</h3><p>写 <code>20号去体检</code>、<code>下个月5号交房租</code> 或 <code>下周三下午3点 开会</code>，在「本月」视图月历里看；只写日子要放在句首；锁屏只显示今天的，到了那天经每日刷新自动出现。</p></div></div></div>' +
       '<p class="guide-note">小提示：只写「下午3点」时，如果今天已经过了 3 点，会自动安排到明天。所有数据只保存在本机。</p>' +
       '<div class="data-actions"><button class="data-btn" id="resetDemo" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>恢复视频同款示例</button><button class="data-btn is-danger" id="clearDone" type="button"' + (done ? '' : ' disabled') + '>清除已完成 (' + done + ')</button></div>' +
       '<div class="version-line">羊羊指令 ' + VERSION + ' · 离线运行 · 独立应用，不改系统锁屏</div>';
@@ -1436,6 +1493,9 @@ input[type="datetime-local"].text-field { color: #162138; font-variant-numeric: 
 
   // ---------- 事件绑定 ----------
   els.taskList.addEventListener('click', function (e) {
+    var calDay = e.target.closest('[data-cal-day]');
+    if (calDay) { var ms = parseInt(calDay.dataset.calDay, 10); ui.monthDay = (ui.monthDay === ms) ? null : ms; haptic('selection'); render(); return; }
+    if (e.target.closest('[data-cal-all]')) { ui.monthDay = null; render(); return; }
     var btn = e.target.closest('[data-action]'); if (!btn) return;
     var row = e.target.closest('.task-row'); if (!row) return;
     var id = row.dataset.id;

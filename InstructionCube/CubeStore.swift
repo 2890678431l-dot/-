@@ -142,6 +142,25 @@ enum CubeStore {
                 day = dd; strip(m.match)
             }
         }
+        // 只写日子：「20号去体检」「下个月5号交房租」；只认句首 N号，避免误伤「买20号电池」
+        if day == nil, let m = firstMatch(#"下个?月\s*(\d{1,2})[号日]"#, in: title), let dom = Int(m.groups[1]) {
+            let next = cal.date(byAdding: .month, value: 1, to: today) ?? today
+            let y = cal.component(.year, from: next), mo = cal.component(.month, from: next)
+            if let d = cal.date(from: DateComponents(year: y, month: mo, day: dom)),
+               cal.component(.month, from: d) == mo, cal.component(.day, from: d) == dom {
+                day = cal.startOfDay(for: d); strip(m.match)
+            }
+        }
+        if day == nil, let m = firstMatch(#"^\s*(\d{1,2})号"#, in: title), let dom = Int(m.groups[1]), dom >= 1, dom <= 31 {
+            for k in 0..<3 where day == nil {
+                guard let base = cal.date(byAdding: .month, value: k, to: today) else { continue }
+                let y = cal.component(.year, from: base), mo = cal.component(.month, from: base)
+                guard let d = cal.date(from: DateComponents(year: y, month: mo, day: dom)),
+                      cal.component(.month, from: d) == mo, cal.component(.day, from: d) == dom else { continue }
+                let dd = cal.startOfDay(for: d)
+                if dd >= today { day = dd; strip(m.match) }
+            }
+        }
         // 星期：下下周三 / 下周三 / 本周三 / 周三 / 星期三
         if day == nil, let m = firstMatch(#"(下下周|下周|本周|这周|下下星期|下星期|本星期|这星期|星期|周)([一二三四五六日天])"#, in: title) {
             let wdMap: [String: Int] = ["日": 0, "天": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6]
