@@ -12,12 +12,32 @@ struct CubeTaskItem: Codable {
     var createdAt: Double
     var priority: String? = nil
     var note: String? = nil
+    var repeatRule: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case id, title, category, due, completed, completedAt, createdAt, priority, note
+        case repeatRule = "repeat"
+    }
+}
+
+struct CubeCountdown: Codable {
+    var id: String
+    var name: String
+    var date: String // yyyy-MM-dd
 }
 
 struct CubeSharedState: Codable {
     var tasks: [CubeTaskItem]
     var updatedAt: Double
     var catColors: [String: String]? = nil
+    var countdowns: [CubeCountdown]? = nil
+    var lockStyle: String? = nil
+    var cardToday: Bool? = nil
+    var cardWeek: Bool? = nil
+    var cardCountdown: Bool? = nil
+    var cardStats: Bool? = nil
+    var showCompleted: Bool? = nil
+    var perGroupLimit: Int? = nil
+    var glassBorder: Bool? = nil
 }
 
 enum CubeStore {
@@ -79,6 +99,7 @@ enum CubeStore {
             if !line.contains("#"), let g = group?.trimmingCharacters(in: .whitespaces), !g.isEmpty { category = g }
             let parsed = parseDue(line)
             let due = parsed.due
+            let repeatRule = parsed.repeatRule
             var title = parsed.title
             if title.isEmpty { title = line }
             let iso = ISO8601DateFormatter()
@@ -87,7 +108,7 @@ enum CubeStore {
                 title: title, category: category,
                 due: due.map { iso.string(from: $0) },
                 completed: false, completedAt: nil,
-                createdAt: Date().timeIntervalSince1970 * 1000))
+                createdAt: Date().timeIntervalSince1970 * 1000, repeatRule: repeatRule))
             added += 1
         }
         if added > 0 { save(state) }
@@ -105,7 +126,7 @@ enum CubeStore {
     }
 
     // 解析「下周三下午3点 开会」「周五 交报告」「12月25日 ...」「明天10:30 ...」
-    static func parseDue(_ line: String) -> (due: Date?, title: String) {
+    static func parseDue(_ line: String) -> (due: Date?, title: String, repeatRule: String?) {
         let cal = Calendar.current
         let now = Date()
         let today = cal.startOfDay(for: now)
@@ -128,6 +149,21 @@ enum CubeStore {
             if !token.isEmpty { title = title.replacingOccurrences(of: token, with: " ") }
         }
 
+        // 重复：每周X / 每月N号 / 每天
+        var repeatRule: String? = nil
+        var repeatWeekday: String? = nil
+        var repeatMonthDay: Int? = nil
+        if let m = firstMatch(#"每(?:周|星期)([一二三四五六日天])"#, in: title) {
+            repeatRule = "weekly"; repeatWeekday = m.groups[1]; strip(m.match)
+        } else if let m = firstMatch(#"每月\s*(\d{1,2})[号日]"#, in: title) {
+            repeatRule = "monthly"; repeatMonthDay = Int(m.groups[1]); strip(m.match)
+        } else if title.contains("每天") || title.contains("每日") {
+            repeatRule = "daily"; strip("每天"); strip("每日")
+        } else if title.contains("每周") || title.contains("每星期") {
+            repeatRule = "weekly"; strip("每星期"); strip("每周")
+        } else if title.contains("每月") {
+            repeatRule = "monthly"; strip("每月")
+        }
         // 具体日期 M月d日 / yyyy年M月d日
         if let m = firstMatch(#"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号]"#, in: title),
            let month = Int(m.groups[2]), let dom = Int(m.groups[3]) {
@@ -161,6 +197,24 @@ enum CubeStore {
                 if dd >= today { day = dd; strip(m.match) }
             }
         }
+        if day == nil, repeatRule == "weekly", let rw = repeatWeekday {
+            let wdMap: [String: Int] = ["日": 0, "天": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6]
+            if let wd = wdMap[rw] {
+                let cur = cal.component(.weekday, from: today) - 1
+                day = cal.date(byAdding: .day, value: (wd - cur + 7) % 7, to: today)
+            }
+        }
+        if day == nil, repeatRule == "monthly", let dom = repeatMonthDay {
+            for k in 0..<3 where day == nil {
+                guard let base = cal.date(byAdding: .month, value: k, to: today) else { continue }
+                let y = cal.component(.year, from: base), mo = cal.component(.month, from: base)
+                guard let d = cal.date(from: DateComponents(year: y, month: mo, day: dom)),
+                      cal.component(.month, from: d) == mo, cal.component(.day, from: d) == dom else { continue }
+                let dd = cal.startOfDay(for: d)
+                if dd >= today { day = dd }
+            }
+        }
+        if day == nil, repeatRule != nil { day = today }
         // 星期：下下周三 / 下周三 / 本周三 / 周三 / 星期三
         if day == nil, let m = firstMatch(#"(下下周|下周|本周|这周|下下星期|下星期|本星期|这星期|星期|周)([一二三四五六日天])"#, in: title) {
             let wdMap: [String: Int] = ["日": 0, "天": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6]
@@ -219,9 +273,14 @@ enum CubeStore {
         if let prefix = weekdayPrefix, !prefix.hasPrefix("下"), let d = due, d <= now {
             due = cal.date(byAdding: .day, value: 7, to: d)
         }
+        if let r = repeatRule, let d = due, d <= now {
+            if r == "daily" { due = cal.date(byAdding: .day, value: 1, to: d) }
+            else if r == "weekly" { due = cal.date(byAdding: .day, value: 7, to: d) }
+            else if r == "monthly" { due = cal.date(byAdding: .month, value: 1, to: d) }
+        }
         title = title.trimmingCharacters(in: .whitespaces)
         while title.contains("  ") { title = title.replacingOccurrences(of: "  ", with: " ") }
-        return (due, title)
+        return (due, title, repeatRule)
     }
 
     static func toggle(title: String) -> Bool {
@@ -230,164 +289,685 @@ enum CubeStore {
         guard let idx = state.tasks.firstIndex(where: { !$0.completed && isVisibleToday($0) && ($0.title == key || key.contains($0.title) || $0.title.contains(key)) }) else { return false }
         state.tasks[idx].completed = true
         state.tasks[idx].completedAt = ISO8601DateFormatter().string(from: Date())
+        spawnNext(in: &state, from: state.tasks[idx])
         save(state)
         return true
+    }
+
+    static func spawnNext(in state: inout CubeSharedState, from task: CubeTaskItem) {
+        guard let rule = task.repeatRule, let dueStr = task.due else { return }
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let iso2 = ISO8601DateFormatter()
+        guard let due = iso.date(from: dueStr) ?? iso2.date(from: dueStr) else { return }
+        let cal = Calendar.current
+        var next: Date? = nil
+        if rule == "daily" { next = cal.date(byAdding: .day, value: 1, to: due) }
+        else if rule == "weekly" { next = cal.date(byAdding: .day, value: 7, to: due) }
+        else if rule == "monthly" { next = cal.date(byAdding: .month, value: 1, to: due) }
+        guard let nd = next else { return }
+        var clone = task
+        clone.id = "t-\(Int(Date().timeIntervalSince1970 * 1000))-next"
+        clone.due = ISO8601DateFormatter().string(from: nd)
+        clone.completed = false
+        clone.completedAt = nil
+        clone.createdAt = Date().timeIntervalSince1970 * 1000
+        state.tasks.append(clone)
     }
 
     static func pendingTitles() -> [String] {
         load().tasks.filter { !$0.completed && isVisibleToday($0) }.map { $0.title }
     }
 
-    // Render lock-screen wallpaper with todo list below clock area
+    // MARK: - 锁屏壁纸渲染（五种主题 + 液态玻璃边框开关）
+
+    static func dueDate(_ task: CubeTaskItem) -> Date? {
+        guard let dueStr = task.due else { return nil }
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let iso2 = ISO8601DateFormatter()
+        return iso.date(from: dueStr) ?? iso2.date(from: dueStr)
+    }
+
+    static func catColor(_ state: CubeSharedState, _ cat: String) -> UIColor {
+        if let hex = state.catColors?[cat], let c = UIColor(hex: hex) { return c }
+        let presets: [String: UIColor] = [
+            "工作": UIColor(red: 1, green: 0.42, blue: 0.42, alpha: 1),
+            "学习": UIColor(red: 0.35, green: 0.65, blue: 1, alpha: 1),
+            "生活": UIColor(red: 1, green: 0.75, blue: 0.35, alpha: 1),
+            "运动": UIColor(red: 0.35, green: 0.9, blue: 0.55, alpha: 1),
+            "其他": UIColor(red: 0.66, green: 0.55, blue: 1, alpha: 1)]
+        if let c = presets[cat] { return c }
+        let extra: [UIColor] = [.systemOrange, .systemTeal, .systemPurple, .systemYellow, .systemIndigo, .systemGreen]
+        var h = 0; for u in cat.unicodeScalars { h = (h * 31 + Int(u.value)) & 0x7fffffff }
+        return extra[h % extra.count]
+    }
+
+    static func sortedTasks(_ tasks: [CubeTaskItem]) -> [CubeTaskItem] {
+        tasks.sorted {
+            let pa = $0.priority == "high" ? 0 : ($0.priority == "low" ? 2 : 1)
+            let pb = $1.priority == "high" ? 0 : ($1.priority == "low" ? 2 : 1)
+            if pa != pb { return pa < pb }
+            if $0.completed != $1.completed { return !$0.completed }
+            return ($0.due ?? "") < ($1.due ?? "")
+        }
+    }
+
+    static func countdownItems(_ state: CubeSharedState) -> [(name: String, days: Int)] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd"; df.timeZone = TimeZone.current
+        var out: [(String, Int)] = []
+        for c in state.countdowns ?? [] {
+            guard let d = df.date(from: c.date) else { continue }
+            let days = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: d)).day ?? 0
+            if days >= -7 { out.append((c.name, days)) }
+        }
+        return out.sorted { $0.1 < $1.1 }.prefix(3).map { (name: $0.0, days: $0.1) }
+    }
+
+    static func countdownLabel(_ days: Int) -> String {
+        if days == 0 { return "就是今天" }
+        if days == 1 { return "明天" }
+        if days > 1 { return "还有 \(days) 天" }
+        return "已过 \(-days) 天"
+    }
+
     static func wallpaperImage() -> UIImage {
         let size = CGSize(width: 1290, height: 2796)
         let state = load()
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { ctx in
-            // background: user photo if set, else gradient
-            if let bg = backgroundImage() {
-                let scale = max(size.width / bg.size.width, size.height / bg.size.height)
-                let w = bg.size.width * scale, h = bg.size.height * scale
-                bg.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
-                // dark overlay for readability, stronger at bottom
-                let colors = [UIColor(white: 0, alpha: 0).cgColor,
-                              UIColor(white: 0, alpha: 0.18).cgColor,
-                              UIColor(white: 0, alpha: 0.45).cgColor]
-                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.55, 1])!
-                ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
-            } else {
-                let colors = [UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1).cgColor,
-                              UIColor(red: 0.10, green: 0.08, blue: 0.16, alpha: 1).cgColor]
-                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1])!
-                ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            drawBackground(ctx: ctx, size: size)
+            let glass = state.glassBorder ?? true
+            if !glass {
+                // 纯文字模式：文字阴影保证在照片上可读
+                ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 4), blur: 14, color: UIColor(white: 0, alpha: 0.65).cgColor)
             }
-
-            let visibleTasks = state.tasks.filter { isVisibleToday($0) }
             let margin: CGFloat = 90 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetX") ?? 0)
-            // glass panel anchored to bottom, above lock-screen buttons
-            var catsPresent: [String] = []
-            for t in visibleTasks where !catsPresent.contains(t.category) { catsPresent.append(t.category) }
-            var panelH: CGFloat = 90 + 80
-            for cat in catsPresent { panelH += 84 + CGFloat(visibleTasks.filter { $0.category == cat }.count) * 96 + 36 }
-            var y: CGFloat = 1080 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
-            let panelRect = CGRect(x: margin - 40, y: y - 36, width: size.width - (margin - 40) * 2, height: panelH + 36)
-            let panelPath = UIBezierPath(roundedRect: panelRect, cornerRadius: 56)
-            ctx.cgContext.saveGState()
-            ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 18), blur: 48, color: UIColor(white: 0, alpha: 0.35).cgColor)
-            UIColor(white: 1, alpha: 0.16).setFill()
-            panelPath.fill()
-            ctx.cgContext.restoreGState()
-            UIColor(white: 1, alpha: 0.38).setStroke()
-            panelPath.lineWidth = 2.5
-            panelPath.stroke()
-            let df = DateFormatter()
-            df.locale = Locale(identifier: "zh_CN")
-            df.dateFormat = "M月d日 EEEE"
-            let pending = visibleTasks.filter { !$0.completed }
-            let header = "\(df.string(from: Date()))"
-            let right = "还有 \(pending.count) 项"
-            let headerAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 44, weight: .medium),
-                .foregroundColor: UIColor(white: 1, alpha: 0.75)]
-            header.draw(at: CGPoint(x: margin, y: y), withAttributes: headerAttrs)
-            let rightSize = right.size(withAttributes: headerAttrs)
-            right.draw(at: CGPoint(x: size.width - margin - rightSize.width, y: y), withAttributes: headerAttrs)
-            y += 90
+            let top: CGFloat = 1080 + CGFloat(UserDefaults(suiteName: suite)?.double(forKey: "cube.offsetY") ?? 0)
+            let bottom: CGFloat = size.height - 400
+            switch state.lockStyle ?? "classic" {
+            case "week": drawWeek(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            case "month": drawMonth(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            case "timeline": drawTimeline(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            case "cards": drawCards(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            default: drawClassic(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            }
+        }
+    }
 
-            let categories = catsPresent
-            let catColors: [String: UIColor] = [
-                "工作": UIColor(red: 1, green: 0.42, blue: 0.42, alpha: 1),
-                "学习": UIColor(red: 0.35, green: 0.65, blue: 1, alpha: 1),
-                "生活": UIColor(red: 1, green: 0.75, blue: 0.35, alpha: 1),
-                "运动": UIColor(red: 0.35, green: 0.9, blue: 0.55, alpha: 1),
-                "其他": UIColor(white: 0.8, alpha: 1)]
-            let timeFmt = DateFormatter()
-            timeFmt.dateFormat = "HH:mm"
-            let iso = ISO8601DateFormatter()
-            iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            let iso2 = ISO8601DateFormatter()
+    static func drawBackground(ctx: UIGraphicsImageRendererContext, size: CGSize) {
+        if let bg = backgroundImage() {
+            let scale = max(size.width / bg.size.width, size.height / bg.size.height)
+            let w = bg.size.width * scale, h = bg.size.height * scale
+            bg.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+            let colors = [UIColor(white: 0, alpha: 0).cgColor,
+                          UIColor(white: 0, alpha: 0.18).cgColor,
+                          UIColor(white: 0, alpha: 0.45).cgColor]
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.55, 1])!
+            ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+        } else {
+            let colors = [UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1).cgColor,
+                          UIColor(red: 0.10, green: 0.08, blue: 0.16, alpha: 1).cgColor]
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1])!
+            ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+        }
+    }
 
-            for cat in categories {
-                let items = visibleTasks.filter { $0.category == cat }.sorted {
-                    let pa = $0.priority == "high" ? 0 : ($0.priority == "low" ? 2 : 1)
-                    let pb = $1.priority == "high" ? 0 : ($1.priority == "low" ? 2 : 1)
-                    if pa != pb { return pa < pb }
-                    if $0.completed != $1.completed { return !$0.completed }
-                    return ($0.due ?? "") < ($1.due ?? "")
-                }
-                if items.isEmpty { continue }
-                if y > size.height - 420 { break }
-                let done = items.filter { $0.completed }.count
-                let color: UIColor = {
-                    if let hex = state.catColors?[cat], let c = UIColor(hex: hex) { return c }
-                    if let c = catColors[cat] { return c }
-                    let extra: [UIColor] = [.systemOrange, .systemTeal, .systemPurple, .systemYellow, .systemIndigo, .systemGreen]
-                    var h = 0; for u in cat.unicodeScalars { h = (h * 31 + Int(u.value)) & 0x7fffffff }
-                    return extra[h % extra.count]
-                }()
-                // category dot + name + progress
+    // 液态玻璃面板：半透明填充 + 亮边描边 + 顶部高光；glass=false 时不画
+    static func drawPanel(ctx: UIGraphicsImageRendererContext, rect: CGRect, glass: Bool, radius: CGFloat = 56) {
+        guard glass else { return }
+        let path = UIBezierPath(roundedRect: rect, cornerRadius: radius)
+        ctx.cgContext.saveGState()
+        ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 18), blur: 48, color: UIColor(white: 0, alpha: 0.35).cgColor)
+        UIColor(white: 1, alpha: 0.16).setFill()
+        path.fill()
+        ctx.cgContext.restoreGState()
+        // 顶部高光渐变
+        ctx.cgContext.saveGState()
+        path.addClip()
+        let colors = [UIColor(white: 1, alpha: 0.20).cgColor, UIColor(white: 1, alpha: 0).cgColor]
+        if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1]) {
+            ctx.cgContext.drawLinearGradient(g, start: CGPoint(x: rect.minX, y: rect.minY),
+                                             end: CGPoint(x: rect.minX, y: rect.minY + rect.height * 0.45), options: [])
+        }
+        ctx.cgContext.restoreGState()
+        UIColor(white: 1, alpha: 0.45).setStroke()
+        path.lineWidth = 2.5
+        path.stroke()
+        let inner = UIBezierPath(roundedRect: rect.insetBy(dx: 3, dy: 3), cornerRadius: max(radius - 3, 8))
+        UIColor(white: 1, alpha: 0.14).setStroke()
+        inner.lineWidth = 1.5
+        inner.stroke()
+    }
+
+    static func drawText(_ text: String, x: CGFloat, y: CGFloat, width: CGFloat, font: UIFont, color: UIColor, align: NSTextAlignment = .left) {
+        let para = NSMutableParagraphStyle()
+        para.alignment = align
+        para.lineBreakMode = .byTruncatingTail
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: para]
+        (text as NSString).draw(in: CGRect(x: x, y: y, width: width, height: font.pointSize * 1.45), withAttributes: attrs)
+    }
+
+    static func timeLabel(_ task: CubeTaskItem) -> String {
+        guard let due = dueDate(task) else { return "" }
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        return f.string(from: due)
+    }
+
+    static func drawTaskRow(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, task: CubeTaskItem,
+                            x: CGFloat, y: CGFloat, width: CGFloat, showDate: Bool = false) {
+        let color = catColor(state, task.category)
+        let alpha: CGFloat = task.completed ? 0.4 : 0.95
+        let circleRect = CGRect(x: x, y: y + 8, width: 52, height: 52)
+        if task.completed {
+            ctx.cgContext.setFillColor(color.withAlphaComponent(0.85).cgColor)
+            ctx.cgContext.fillEllipse(in: circleRect)
+            drawText("✓", x: circleRect.minX, y: circleRect.minY + 2, width: 52,
+                     font: UIFont.systemFont(ofSize: 40, weight: .bold), color: .white, align: .center)
+        } else {
+            ctx.cgContext.setStrokeColor(color.cgColor)
+            ctx.cgContext.setLineWidth(5)
+            ctx.cgContext.strokeEllipse(in: circleRect.insetBy(dx: 3, dy: 3))
+        }
+        let title = (task.priority == "high" && !task.completed) ? "● " + task.title : task.title
+        drawText(title, x: x + 90, y: y, width: width - 90 - 250,
+                 font: UIFont.systemFont(ofSize: 54, weight: .medium), color: UIColor(white: 1, alpha: alpha))
+        if let due = dueDate(task) {
+            let f = DateFormatter(); f.dateFormat = "HH:mm"
+            var label = f.string(from: due)
+            if showDate {
+                let d2 = DateFormatter(); d2.dateFormat = "M月d日"
+                label = d2.string(from: due) + " " + label
+            } else if !Calendar.current.isDateInToday(due) {
+                let d2 = DateFormatter(); d2.dateFormat = "M月d日"
+                label = d2.string(from: due) + " " + label
+            }
+            drawText(label, x: x + width - 250, y: y + 8, width: 250,
+                     font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.55), align: .right)
+        }
+    }
+
+    // 倒数日 + 统计条（非经典主题底部共用），返回新 y
+    static func drawExtras(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
+                           margin: CGFloat, y: CGFloat, bottom: CGFloat) -> CGFloat {
+        var y = y
+        if state.cardCountdown ?? true {
+            for item in countdownItems(state) {
+                if y > bottom - 70 { break }
+                drawText("◷ \(item.name)", x: margin, y: y, width: 640,
+                         font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 0.95))
+                drawText(countdownLabel(item.days), x: size.width - margin - 400, y: y, width: 400,
+                         font: UIFont.systemFont(ofSize: 46, weight: .bold), color: .white, align: .right)
+                y += 76
+            }
+        }
+        if state.cardStats ?? true {
+            if y <= bottom - 60 {
+                let visible = state.tasks.filter { isVisibleToday($0) }
+                let done = visible.filter { $0.completed }.count
+                let rate = visible.isEmpty ? 100 : Int(Double(done) / Double(visible.count) * 100)
+                drawText("今日已完成 \(done)/\(visible.count) · \(rate)%", x: margin, y: y, width: size.width - margin * 2,
+                         font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.65), align: .center)
+                y += 70
+            }
+        }
+        return y
+    }
+
+    // MARK: 经典卡片（卡片拼搭：倒数日 / 今日待办 / 本周安排 / 统计）
+    static func drawClassic(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
+                            margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let showDone = state.showCompleted ?? true
+        let limit = state.perGroupLimit ?? 0
+        let visible = state.tasks.filter { isVisibleToday($0) && (showDone || !$0.completed) }
+        var cats: [String] = []
+        for t in visible where !cats.contains(t.category) { cats.append(t.category) }
+        let cds = (state.cardCountdown ?? true) ? countdownItems(state) : []
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let weekTasks = (state.cardWeek ?? true) ? sortedTasks(state.tasks.filter {
+            guard !$0.completed, let d = dueDate($0) else { return false }
+            let day = cal.startOfDay(for: d)
+            return day > today && day <= (cal.date(byAdding: .day, value: 7, to: today) ?? today)
+        }) : []
+        let weekShown = Array(weekTasks.prefix(5))
+
+        var panelH: CGFloat = 90 + 70
+        panelH += CGFloat(cds.count) * 76
+        if state.cardToday ?? true {
+            for cat in cats {
+                let n = visible.filter { $0.category == cat }.count
+                let shown = limit > 0 ? min(n, limit) : n
+                panelH += 84 + CGFloat(shown) * 96 + (shown < n ? 60 : 0) + 36
+            }
+            if cats.isEmpty { panelH += 96 }
+        }
+        if !weekShown.isEmpty { panelH += 84 + CGFloat(weekShown.count) * 84 + (weekTasks.count > weekShown.count ? 60 : 0) + 20 }
+        if state.cardStats ?? true { panelH += 70 }
+        let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
+                               height: min(panelH + 36, bottom - top + 60))
+        drawPanel(ctx: ctx, rect: panelRect, glass: glass)
+
+        var y = top
+        let df = DateFormatter(); df.locale = Locale(identifier: "zh_CN"); df.dateFormat = "M月d日 EEEE"
+        drawText(df.string(from: Date()), x: margin, y: y, width: 700,
+                 font: UIFont.systemFont(ofSize: 44, weight: .medium), color: UIColor(white: 1, alpha: 0.75))
+        let pending = visible.filter { !$0.completed }.count
+        drawText("还有 \(pending) 项", x: size.width - margin - 400, y: y, width: 400,
+                 font: UIFont.systemFont(ofSize: 44, weight: .medium), color: UIColor(white: 1, alpha: 0.75), align: .right)
+        y += 90
+
+        for item in cds {
+            if y > bottom - 70 { break }
+            drawText("◷ \(item.name)", x: margin, y: y, width: 640,
+                     font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 0.95))
+            drawText(countdownLabel(item.days), x: size.width - margin - 400, y: y, width: 400,
+                     font: UIFont.systemFont(ofSize: 46, weight: .bold), color: .white, align: .right)
+            y += 76
+        }
+
+        if state.cardToday ?? true {
+            if cats.isEmpty {
+                drawText("今天没有待办，休息一下", x: margin, y: y, width: size.width - margin * 2,
+                         font: UIFont.systemFont(ofSize: 50, weight: .medium), color: UIColor(white: 1, alpha: 0.8), align: .center)
+                y += 96
+            }
+            for cat in cats {
+                if y > bottom - 160 { break }
+                let items = sortedTasks(visible.filter { $0.category == cat })
+                let shown = limit > 0 ? Array(items.prefix(limit)) : items
+                let color = catColor(state, cat)
                 ctx.cgContext.setFillColor(color.cgColor)
                 ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 16, width: 22, height: 22))
-                let catAttrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 46, weight: .semibold),
-                    .foregroundColor: UIColor(white: 1, alpha: 0.9)]
-                cat.draw(at: CGPoint(x: margin + 44, y: y), withAttributes: catAttrs)
-                let prog = "\(done)/\(items.count)"
-                let progAttrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 42),
-                    .foregroundColor: UIColor(white: 1, alpha: 0.6)]
-                let progSize = prog.size(withAttributes: progAttrs)
-                prog.draw(at: CGPoint(x: size.width - margin - progSize.width, y: y + 4), withAttributes: progAttrs)
+                drawText(cat, x: margin + 44, y: y, width: 600,
+                         font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(white: 1, alpha: 0.9))
+                let done = items.filter { $0.completed }.count
+                drawText("\(done)/\(items.count)", x: size.width - margin - 300, y: y + 4, width: 300,
+                         font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.6), align: .right)
                 y += 84
-                for task in items {
-                    if y > size.height - 420 { break }
-                    let alpha: CGFloat = task.completed ? 0.4 : 0.95
-                    // circle / check
-                    let circleRect = CGRect(x: margin, y: y + 8, width: 52, height: 52)
-                    if task.completed {
-                        ctx.cgContext.setFillColor(color.withAlphaComponent(0.85).cgColor)
-                        ctx.cgContext.fillEllipse(in: circleRect)
-                        let check = "✓"
-                        let checkAttrs: [NSAttributedString.Key: Any] = [
-                            .font: UIFont.systemFont(ofSize: 40, weight: .bold),
-                            .foregroundColor: UIColor.white]
-                        let cs = check.size(withAttributes: checkAttrs)
-                        check.draw(at: CGPoint(x: circleRect.midX - cs.width / 2, y: circleRect.midY - cs.height / 2), withAttributes: checkAttrs)
-                    } else {
-                        ctx.cgContext.setStrokeColor(color.cgColor)
-                        ctx.cgContext.setLineWidth(5)
-                        ctx.cgContext.strokeEllipse(in: circleRect.insetBy(dx: 3, dy: 3))
-                    }
-                    let titleAttrs: [NSAttributedString.Key: Any] = [
-                        .font: UIFont.systemFont(ofSize: 54, weight: .medium),
-                        .foregroundColor: UIColor(white: 1, alpha: alpha)]
-                    let maxW = size.width - margin * 2 - 90 - 260
-                    let title = ((task.priority == "high" && !task.completed) ? "● " + task.title : task.title) as NSString
-                    title.draw(in: CGRect(x: margin + 90, y: y, width: maxW, height: 70),
-                               withAttributes: titleAttrs)
-                    if let dueStr = task.due, let due = iso.date(from: dueStr) ?? iso2.date(from: dueStr) {
-                        var label = timeFmt.string(from: due)
-                        if Calendar.current.isDateInTomorrow(due) { label = "明天 " + label }
-                        else if !Calendar.current.isDateInToday(due) {
-                            let d2 = DateFormatter(); d2.dateFormat = "M月d日"
-                            label = d2.string(from: due) + " " + label
-                        }
-                        let dueAttrs: [NSAttributedString.Key: Any] = [
-                            .font: UIFont.systemFont(ofSize: 42),
-                            .foregroundColor: UIColor(white: 1, alpha: 0.55)]
-                        let ds = label.size(withAttributes: dueAttrs)
-                        label.draw(at: CGPoint(x: size.width - margin - ds.width, y: y + 8), withAttributes: dueAttrs)
-                    }
+                for task in shown {
+                    if y > bottom - 90 { break }
+                    drawTaskRow(ctx: ctx, state: state, task: task, x: margin, y: y, width: size.width - margin * 2)
                     y += 96
+                }
+                if shown.count < items.count {
+                    drawText("另有 \(items.count - shown.count) 项", x: margin + 90, y: y, width: 600,
+                             font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.5))
+                    y += 60
                 }
                 y += 36
             }
-            let footer = "已完成 \(visibleTasks.filter { $0.completed }.count) / \(visibleTasks.count)"
-            let footerAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 40),
-                .foregroundColor: UIColor(white: 1, alpha: 0.55)]
-            let fs = footer.size(withAttributes: footerAttrs)
-            footer.draw(at: CGPoint(x: (size.width - fs.width) / 2, y: y + 6), withAttributes: footerAttrs)
+        }
+
+        if !weekShown.isEmpty && y <= bottom - 160 {
+            drawText("本周安排", x: margin, y: y, width: 600,
+                     font: UIFont.systemFont(ofSize: 46, weight: .semibold), color: UIColor(red: 0.49, green: 0.91, blue: 0.76, alpha: 0.95))
+            y += 84
+            let wd = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+            for task in weekShown {
+                if y > bottom - 80 { break }
+                var label = ""
+                if let d = dueDate(task) {
+                    let f = DateFormatter(); f.dateFormat = "M月d日"
+                    label = wd[cal.component(.weekday, from: d) - 1] + " " + f.string(from: d)
+                }
+                drawText(label, x: margin, y: y + 4, width: 300,
+                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6))
+                drawText(task.title, x: margin + 320, y: y, width: size.width - margin * 2 - 320,
+                         font: UIFont.systemFont(ofSize: 48, weight: .medium), color: UIColor(white: 1, alpha: 0.92))
+                y += 84
+            }
+            if weekTasks.count > weekShown.count {
+                drawText("另有 \(weekTasks.count - weekShown.count) 项", x: margin + 320, y: y, width: 600,
+                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.5))
+                y += 60
+            }
+            y += 20
+        }
+
+        if state.cardStats ?? true {
+            let allVisible = state.tasks.filter { isVisibleToday($0) }
+            let done = allVisible.filter { $0.completed }.count
+            let rate = allVisible.isEmpty ? 100 : Int(Double(done) / Double(allVisible.count) * 100)
+            if y <= bottom - 50 {
+                drawText("今日已完成 \(done)/\(allVisible.count) · \(rate)%", x: margin, y: y, width: size.width - margin * 2,
+                         font: UIFont.systemFont(ofSize: 42), color: UIColor(white: 1, alpha: 0.6), align: .center)
+            }
+        }
+    }
+
+    // MARK: 周视图
+    static func drawWeek(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
+                         margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let monday = cal.date(byAdding: .day, value: -((cal.component(.weekday, from: today) + 5) % 7), to: today) ?? today
+        let colGap: CGFloat = 14
+        let colW = (size.width - margin * 2 - colGap * 6) / 7
+        let gridH: CGFloat = 620
+        let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 120)
+        drawPanel(ctx: ctx, rect: panelRect, glass: glass)
+        let wdNames = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+        for i in 0..<7 {
+            guard let day = cal.date(byAdding: .day, value: i, to: monday) else { continue }
+            let x = margin + CGFloat(i) * (colW + colGap)
+            let isToday = cal.isDate(day, inSameDayAs: today)
+            if isToday {
+                let hl = UIBezierPath(roundedRect: CGRect(x: x - 6, y: top - 12, width: colW + 12, height: gridH + 60), cornerRadius: 28)
+                UIColor(white: 1, alpha: glass ? 0.20 : 0.14).setFill()
+                hl.fill()
+            }
+            drawText(wdNames[i], x: x, y: top, width: colW,
+                     font: UIFont.systemFont(ofSize: 34, weight: .semibold),
+                     color: UIColor(white: 1, alpha: isToday ? 1 : 0.65), align: .center)
+            drawText("\(cal.component(.day, from: day))", x: x, y: top + 48, width: colW,
+                     font: UIFont.systemFont(ofSize: 52, weight: .bold),
+                     color: isToday ? UIColor(red: 1, green: 0.85, blue: 0.4, alpha: 1) : .white, align: .center)
+            let dayTasks = sortedTasks(state.tasks.filter {
+                guard let d = dueDate($0) else { return false }
+                return cal.isDate(d, inSameDayAs: day)
+            })
+            var by = top + 140
+            for task in dayTasks.prefix(4) {
+                let blockH: CGFloat = 104
+                let rect = CGRect(x: x, y: by, width: colW, height: blockH)
+                let path = UIBezierPath(roundedRect: rect, cornerRadius: 18)
+                catColor(state, task.category).withAlphaComponent(task.completed ? 0.35 : 0.82).setFill()
+                path.fill()
+                drawText(timeLabel(task), x: x + 10, y: by + 8, width: colW - 20,
+                         font: UIFont.systemFont(ofSize: 27, weight: .semibold), color: UIColor(white: 1, alpha: 0.9))
+                drawText(task.title, x: x + 10, y: by + 44, width: colW - 20,
+                         font: UIFont.systemFont(ofSize: 32, weight: .bold), color: .white)
+                by += blockH + 12
+            }
+            if dayTasks.count > 4 {
+                drawText("+\(dayTasks.count - 4)", x: x, y: by, width: colW,
+                         font: UIFont.systemFont(ofSize: 32, weight: .semibold), color: UIColor(white: 1, alpha: 0.7), align: .center)
+            }
+        }
+        var y = top + gridH + 130
+        let todayTasks = sortedTasks(state.tasks.filter { isVisibleToday($0) && ((state.showCompleted ?? true) || !$0.completed) })
+        if state.cardToday ?? true {
+            for task in todayTasks.prefix(6) {
+                if y > bottom - 160 { break }
+                let color = catColor(state, task.category)
+                ctx.cgContext.setFillColor(color.cgColor)
+                ctx.cgContext.fill(CGRect(x: margin, y: y + 6, width: 7, height: 84))
+                drawText(task.title, x: margin + 36, y: y, width: size.width - margin * 2 - 36,
+                         font: UIFont.systemFont(ofSize: 54, weight: .semibold),
+                         color: UIColor(white: 1, alpha: task.completed ? 0.45 : 0.96))
+                drawText(timeLabel(task), x: margin + 36, y: y + 72, width: 500,
+                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6))
+                y += 136
+            }
+            if todayTasks.count > 6 {
+                drawText("另有 \(todayTasks.count - 6) 项", x: margin + 36, y: y, width: 600,
+                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.55))
+                y += 70
+            }
+        }
+        _ = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 10, bottom: bottom)
+    }
+
+    // MARK: 本月月历
+    static func drawMonth(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
+                          margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let cal = Calendar.current
+        let now = Date()
+        let today = cal.startOfDay(for: now)
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? today
+        let daysInMonth = cal.range(of: .day, in: .month, for: now)?.count ?? 30
+        let lead = (cal.component(.weekday, from: first) + 5) % 7
+        let rows = Int(ceil(Double(lead + daysInMonth) / 7.0))
+        let cellW = (size.width - margin * 2) / 7
+        let cellH: CGFloat = 132
+        let gridH = CGFloat(rows) * cellH + 170
+        drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 60), glass: glass)
+        let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        drawText(monthNames[cal.component(.month, from: now) - 1], x: margin, y: top, width: size.width - margin * 2,
+                 font: UIFont(name: "Georgia-Italic", size: 84) ?? UIFont.systemFont(ofSize: 84, weight: .semibold),
+                 color: .white, align: .center)
+        let wd = ["M", "T", "W", "T", "F", "S", "S"]
+        for i in 0..<7 {
+            drawText(wd[i], x: margin + CGFloat(i) * cellW, y: top + 118, width: cellW,
+                     font: UIFont.systemFont(ofSize: 34, weight: .medium), color: UIColor(white: 1, alpha: 0.55), align: .center)
+        }
+        for d in 1...daysInMonth {
+            let idx = lead + d - 1
+            let col = idx % 7, row = idx / 7
+            let x = margin + CGFloat(col) * cellW
+            let y = top + 180 + CGFloat(row) * cellH
+            let isToday = d == cal.component(.day, from: now)
+            if isToday {
+                ctx.cgContext.setFillColor(UIColor(red: 1, green: 0.8, blue: 0.25, alpha: 1).cgColor)
+                ctx.cgContext.fillEllipse(in: CGRect(x: x + cellW / 2 - 44, y: y - 6, width: 88, height: 88))
+            }
+            drawText("\(d)", x: x, y: y + 8, width: cellW,
+                     font: UIFont.systemFont(ofSize: 50, weight: isToday ? .bold : .medium),
+                     color: isToday ? UIColor(white: 0.1, alpha: 1) : UIColor(white: 1, alpha: 0.92), align: .center)
+            guard let day = cal.date(byAdding: .day, value: d - 1, to: first) else { continue }
+            let dayTasks = state.tasks.filter { t in
+                guard !t.completed, let due = dueDate(t) else { return false }
+                return cal.isDate(due, inSameDayAs: day)
+            }
+            for (j, t) in dayTasks.prefix(3).enumerated() {
+                let dotX = x + cellW / 2 + CGFloat(j - min(dayTasks.count, 3) / 2) * 26 - 8
+                ctx.cgContext.setFillColor(catColor(state, t.category).cgColor)
+                ctx.cgContext.fillEllipse(in: CGRect(x: dotX, y: y + 92, width: 16, height: 16))
+            }
+        }
+        var y = top + gridH + 90
+        let todayTasks = sortedTasks(state.tasks.filter { isVisibleToday($0) && !$0.completed })
+        if state.cardToday ?? true {
+            for task in todayTasks.prefix(4) {
+                if y > bottom - 260 { break }
+                drawTaskRow(ctx: ctx, state: state, task: task, x: margin, y: y, width: size.width - margin * 2)
+                y += 96
+            }
+        }
+        y = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 6, bottom: bottom - 120)
+        // 本年进度
+        let year = cal.component(.year, from: now)
+        let yearStart = cal.date(from: DateComponents(year: year, month: 1, day: 1)) ?? today
+        let nextYear = cal.date(from: DateComponents(year: year + 1, month: 1, day: 1)) ?? today
+        let totalDays = max(cal.dateComponents([.day], from: yearStart, to: nextYear).day ?? 365, 1)
+        let passed = cal.dateComponents([.day], from: yearStart, to: today).day ?? 0
+        let pct = Int(Double(passed) / Double(totalDays) * 100)
+        let barY = min(max(y + 16, bottom - 150), bottom - 90)
+        drawText("\(year)", x: margin, y: barY - 64, width: 300,
+                 font: UIFont.systemFont(ofSize: 44, weight: .bold), color: .white)
+        drawText("\(pct)%", x: size.width - margin - 300, y: barY - 64, width: 300,
+                 font: UIFont.systemFont(ofSize: 44, weight: .bold), color: .white, align: .right)
+        let barW = size.width - margin * 2
+        let bgPath = UIBezierPath(roundedRect: CGRect(x: margin, y: barY, width: barW, height: 8), cornerRadius: 4)
+        UIColor(white: 1, alpha: 0.3).setFill(); bgPath.fill()
+        let fgPath = UIBezierPath(roundedRect: CGRect(x: margin, y: barY, width: barW * CGFloat(pct) / 100, height: 8), cornerRadius: 4)
+        UIColor.white.setFill(); fgPath.fill()
+        drawText("本年已过 \(pct)%", x: margin, y: barY + 22, width: 500,
+                 font: UIFont.systemFont(ofSize: 36), color: UIColor(white: 1, alpha: 0.65))
+        drawText("剩余 \(totalDays - passed) 天", x: size.width - margin - 500, y: barY + 22, width: 500,
+                 font: UIFont.systemFont(ofSize: 36), color: UIColor(white: 1, alpha: 0.65), align: .right)
+    }
+
+    // MARK: 任务日程时间线
+    static func drawTimeline(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
+                             margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        // 今后 7 天（含逾期未完成归到今天）
+        var entries: [(day: Date, task: CubeTaskItem)] = []
+        for t in state.tasks where !t.completed || (state.showCompleted ?? true) {
+            guard let d = dueDate(t) else {
+                entries.append((today, t)); continue
+            }
+            let day = cal.startOfDay(for: d)
+            if day < today {
+                if !t.completed { entries.append((today, t)) }
+            } else if day <= (cal.date(byAdding: .day, value: 6, to: today) ?? today) {
+                entries.append((day, t))
+            }
+        }
+        entries.sort {
+            if $0.day != $1.day { return $0.day < $1.day }
+            if $0.task.completed != $1.task.completed { return !$0.task.completed }
+            return ($0.task.due ?? "") < ($1.task.due ?? "")
+        }
+        let maxRows = 9
+        let shown = Array(entries.prefix(maxRows))
+        let panelH = 190 + CGFloat(shown.count) * 138 + (entries.count > maxRows ? 70 : 0)
+        drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
+                                         height: min(panelH, bottom - top + 40)), glass: glass)
+        drawText("任务日程", x: margin, y: top, width: size.width - margin * 2,
+                 font: UIFont.systemFont(ofSize: 72, weight: .bold), color: .white, align: .center)
+        drawText("一天一天来，不慌", x: margin, y: top + 96, width: size.width - margin * 2,
+                 font: UIFont(name: "Georgia-Italic", size: 38) ?? UIFont.systemFont(ofSize: 38),
+                 color: UIColor(white: 1, alpha: 0.6), align: .center)
+        var y = top + 190
+        let lineX = margin + 190
+        // 竖线
+        ctx.cgContext.setStrokeColor(UIColor(white: 1, alpha: 0.4).cgColor)
+        ctx.cgContext.setLineWidth(3)
+        ctx.cgContext.move(to: CGPoint(x: lineX, y: y + 10))
+        ctx.cgContext.addLine(to: CGPoint(x: lineX, y: y + CGFloat(max(shown.count - 1, 0)) * 138 + 40))
+        ctx.cgContext.strokePath()
+        let wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        var lastDay: Date? = nil
+        for entry in shown {
+            if y > bottom - 130 { break }
+            if lastDay == nil || !cal.isDate(entry.day, inSameDayAs: lastDay!) {
+                drawText(wd[cal.component(.weekday, from: entry.day) - 1], x: margin, y: y + 6, width: 150,
+                         font: UIFont.systemFont(ofSize: 42, weight: .semibold), color: UIColor(white: 1, alpha: 0.85), align: .right)
+                drawText("\(cal.component(.day, from: entry.day))", x: margin, y: y + 58, width: 150,
+                         font: UIFont.systemFont(ofSize: 44, weight: .bold), color: .white, align: .right)
+                lastDay = entry.day
+            }
+            ctx.cgContext.setFillColor(UIColor.white.cgColor)
+            ctx.cgContext.fillEllipse(in: CGRect(x: lineX - 15, y: y + 24, width: 30, height: 30))
+            let cardX = lineX + 56
+            let cardW = size.width - margin - cardX
+            if glass {
+                let card = UIBezierPath(roundedRect: CGRect(x: cardX - 24, y: y - 6, width: cardW + 24, height: 124), cornerRadius: 28)
+                UIColor(white: 0, alpha: 0.22).setFill()
+                card.fill()
+            }
+            let alpha: CGFloat = entry.task.completed ? 0.45 : 0.97
+            drawText(entry.task.title, x: cardX, y: y + 2, width: cardW - 10,
+                     font: UIFont.systemFont(ofSize: 52, weight: .semibold), color: UIColor(white: 1, alpha: alpha))
+            let cat = entry.task.category
+            drawText("◷ \(timeLabel(entry.task))  ·  \(cat)", x: cardX, y: y + 70, width: cardW - 10,
+                     font: UIFont.systemFont(ofSize: 38), color: UIColor(white: 1, alpha: 0.6))
+            y += 138
+        }
+        if entries.count > maxRows {
+            drawText("另有 \(entries.count - maxRows) 条任务", x: margin, y: y + 4, width: size.width - margin * 2,
+                     font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6), align: .center)
+            y += 70
+        }
+        _ = drawExtras(ctx: ctx, state: state, size: size, margin: margin, y: y + 16, bottom: bottom)
+    }
+
+    // MARK: 分组卡片
+    static func drawCards(ctx: UIGraphicsImageRendererContext, state: CubeSharedState, size: CGSize,
+                          margin: CGFloat, top: CGFloat, bottom: CGFloat, glass: Bool) {
+        let showDone = state.showCompleted ?? true
+        let limit = state.perGroupLimit ?? 0
+        var y = top
+        // 倒数日卡
+        let cds = (state.cardCountdown ?? true) ? countdownItems(state) : []
+        if !cds.isEmpty {
+            let h = 84 + CGFloat(cds.count) * 76 + 30
+            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: h), glass: glass)
+            drawText("倒数日", x: margin, y: y, width: 600,
+                     font: UIFont.systemFont(ofSize: 48, weight: .bold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 1))
+            y += 84
+            for item in cds {
+                drawText(item.name, x: margin, y: y, width: 640,
+                         font: UIFont.systemFont(ofSize: 48, weight: .medium), color: .white)
+                drawText(countdownLabel(item.days), x: size.width - margin - 400, y: y, width: 400,
+                         font: UIFont.systemFont(ofSize: 48, weight: .bold), color: .white, align: .right)
+                y += 76
+            }
+            y += 56
+        }
+        if state.cardToday ?? true {
+            let visible = state.tasks.filter { isVisibleToday($0) && (showDone || !$0.completed) }
+            var cats: [String] = []
+            for t in visible where !cats.contains(t.category) { cats.append(t.category) }
+            if cats.isEmpty {
+                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 210), glass: glass)
+                drawText("今天没有待办，休息一下", x: margin, y: y + 40, width: size.width - margin * 2,
+                         font: UIFont.systemFont(ofSize: 52, weight: .medium), color: UIColor(white: 1, alpha: 0.85), align: .center)
+                y += 240
+            }
+            for cat in cats {
+                if y > bottom - 220 { break }
+                let items = sortedTasks(visible.filter { $0.category == cat })
+                let shown = limit > 0 ? Array(items.prefix(limit)) : items
+                let h = 92 + CGFloat(shown.count) * 96 + (shown.count < items.count ? 60 : 0) + 36
+                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2,
+                                                 height: min(h, bottom - y + 30)), glass: glass)
+                let color = catColor(state, cat)
+                ctx.cgContext.setFillColor(color.cgColor)
+                ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 18, width: 24, height: 24))
+                drawText(cat, x: margin + 48, y: y, width: 700,
+                         font: UIFont.systemFont(ofSize: 54, weight: .bold), color: .white)
+                let done = items.filter { $0.completed }.count
+                drawText("\(done)/\(items.count)", x: size.width - margin - 300, y: y + 8, width: 300,
+                         font: UIFont.systemFont(ofSize: 44), color: UIColor(white: 1, alpha: 0.65), align: .right)
+                y += 92
+                for task in shown {
+                    if y > bottom - 90 { break }
+                    drawTaskRow(ctx: ctx, state: state, task: task, x: margin, y: y, width: size.width - margin * 2)
+                    y += 96
+                }
+                if shown.count < items.count {
+                    drawText("另有 \(items.count - shown.count) 项", x: margin + 90, y: y, width: 600,
+                             font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.5))
+                    y += 60
+                }
+                y += 62
+            }
+        }
+        // 本周安排卡
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let weekTasks = (state.cardWeek ?? true) ? sortedTasks(state.tasks.filter {
+            guard !$0.completed, let d = dueDate($0) else { return false }
+            let day = cal.startOfDay(for: d)
+            return day > today && day <= (cal.date(byAdding: .day, value: 7, to: today) ?? today)
+        }) : []
+        if !weekTasks.isEmpty && y <= bottom - 220 {
+            let shown = Array(weekTasks.prefix(5))
+            let h = 92 + CGFloat(shown.count) * 84 + 36
+            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2,
+                                             height: min(h, bottom - y + 30)), glass: glass)
+            drawText("本周安排", x: margin, y: y, width: 700,
+                     font: UIFont.systemFont(ofSize: 54, weight: .bold), color: UIColor(red: 0.49, green: 0.91, blue: 0.76, alpha: 1))
+            y += 92
+            let wd = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+            for task in shown {
+                if y > bottom - 80 { break }
+                var label = ""
+                if let d = dueDate(task) {
+                    let f = DateFormatter(); f.dateFormat = "M月d日"
+                    label = wd[cal.component(.weekday, from: d) - 1] + " " + f.string(from: d)
+                }
+                drawText(label, x: margin, y: y + 4, width: 300,
+                         font: UIFont.systemFont(ofSize: 40), color: UIColor(white: 1, alpha: 0.6))
+                drawText(task.title, x: margin + 320, y: y, width: size.width - margin * 2 - 320,
+                         font: UIFont.systemFont(ofSize: 48, weight: .medium), color: UIColor(white: 1, alpha: 0.92))
+                y += 84
+            }
+            y += 62
+        }
+        if state.cardStats ?? true {
+            let allVisible = state.tasks.filter { isVisibleToday($0) }
+            let done = allVisible.filter { $0.completed }.count
+            let rate = allVisible.isEmpty ? 100 : Int(Double(done) / Double(allVisible.count) * 100)
+            if y <= bottom - 50 {
+                drawText("今日已完成 \(done)/\(allVisible.count) · \(rate)%", x: margin, y: y, width: size.width - margin * 2,
+                         font: UIFont.systemFont(ofSize: 44), color: UIColor(white: 1, alpha: 0.7), align: .center)
+            }
         }
     }
 
