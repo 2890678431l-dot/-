@@ -7,7 +7,7 @@ class ViewController: UIViewController, WKScriptMessageHandler {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let bg = UIColor(red: 0.047, green: 0.059, blue: 0.090, alpha: 1)
+        let bg = UIColor(red: 1.0, green: 0.96, blue: 0.97, alpha: 1)
         view.backgroundColor = bg
 
         let config = WKWebViewConfiguration()
