@@ -204,10 +204,10 @@ final class KeyboardViewController: UIInputViewController {
     }()
 
     // 选词频次学习（本机 standard defaults，上限 200 条）
-    private var usage: [String: Int] {
-        get { (UserDefaults.standard.dictionary(forKey: "cat.usage") as? [String: Int]) ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: "cat.usage") }
-    }
+    // 词频只读一次进内存缓存：之前排序比较器里每次访问都读 UserDefaults，是打字卡顿来源之一
+    private lazy var usage: [String: Int] =
+        (UserDefaults.standard.dictionary(forKey: "cat.usage") as? [String: Int]) ?? [:]
+    private func saveUsage() { UserDefaults.standard.set(usage, forKey: "cat.usage") }
 
     // MARK: - 外观（接近系统键盘，深浅色跟随）
     private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
@@ -227,7 +227,7 @@ final class KeyboardViewController: UIInputViewController {
 
         // 键盘高度（标准做法：给 inputView 本身一条非 required 高度约束）
         let height = NSLayoutConstraint(item: view!, attribute: .height, relatedBy: .equal,
-                                        toItem: nil, attribute: .notAnAttribute, multiplier: 1, constant: 356)
+                                        toItem: nil, attribute: .notAnAttribute, multiplier: 1, constant: 262)
         height.priority = .defaultHigh
         view.addConstraint(height)
 
@@ -263,10 +263,10 @@ final class KeyboardViewController: UIInputViewController {
         let w = view.bounds.width
         let h = view.bounds.height
         guard w > 0, h > 0 else { return }
-        cat.frame = CGRect(x: 2, y: 0, width: 82, height: 88)
-        candidateBar.frame = CGRect(x: 86, y: 2, width: max(0, w - 90), height: 86)
-        skinButton.frame = CGRect(x: w - 58, y: 4, width: 50, height: 24)
-        let keysTop: CGFloat = 92
+        cat.frame = CGRect(x: 2, y: 1, width: 44, height: 44)
+        candidateBar.frame = CGRect(x: 48, y: 0, width: max(0, w - 104), height: 46)
+        skinButton.frame = CGRect(x: w - 54, y: 10, width: 50, height: 26)
+        let keysTop: CGFloat = 48
         keysView.frame = CGRect(x: 3, y: keysTop, width: w - 6, height: max(0, h - keysTop - 6))
         layoutKeys()
         if let ev = expandedView { ev.frame = keysView.frame }
@@ -275,20 +275,21 @@ final class KeyboardViewController: UIInputViewController {
     private func layoutKeys() {
         let rowCount = keyRows.count
         guard rowCount > 0 else { return }
-        let spacing: CGFloat = 11
-        let keyH: CGFloat = 54
-        let totalH = CGFloat(rowCount) * keyH + CGFloat(rowCount - 1) * spacing
-        var y = max(0, (keysView.bounds.height - totalH) / 2)
+        let spacing: CGFloat = 7
+        // 键高按实际可用高度算，四行永远完整可见，不再被系统高度上限切掉底行
+        let keyH = min(54, max(38, (keysView.bounds.height - spacing * CGFloat(rowCount - 1)) / CGFloat(rowCount)))
+        var y: CGFloat = 0
         for row in keyRows {
             let n = row.buttons.count
             guard n > 0 else { y += keyH + spacing; continue }
-            let gap: CGFloat = 6
+            let gap: CGFloat = 5
             let avail = keysView.bounds.width - row.sidePad * 2 - gap * CGFloat(n - 1)
             let totalWeight = row.weights.reduce(0, +)
             var x = row.sidePad
             for (i, b) in row.buttons.enumerated() {
                 let bw = totalWeight > 0 ? avail * row.weights[i] / totalWeight : avail / CGFloat(n)
                 b.frame = CGRect(x: x, y: y, width: bw, height: keyH)
+                b.layer.shadowPath = UIBezierPath(roundedRect: b.bounds, cornerRadius: 8).cgPath
                 x += bw + gap
             }
             y += keyH + spacing
@@ -378,17 +379,20 @@ final class KeyboardViewController: UIInputViewController {
             b.setTitleColor(textColor, for: .normal)
             let font = b.titleLabel?.font ?? .systemFont(ofSize: 20)
             let w = max(46, title.size(withAttributes: [.font: font]).width + 24)
-            b.frame = CGRect(x: x, y: 34, width: w, height: 44)
+            b.frame = CGRect(x: x, y: 3, width: w, height: 40)
             b.addAction(UIAction { _ in action() }, for: .touchUpInside)
             candidateBar.addSubview(b)
             x += w + 2
         }
         if chinese && !pinyin.isEmpty {
-            let label = UILabel(frame: CGRect(x: 4, y: 4, width: 260, height: 24))
+            let label = UILabel()
             label.text = pinyin
-            label.font = .systemFont(ofSize: 17, weight: .medium)
+            label.font = .systemFont(ofSize: 15, weight: .medium)
             label.textColor = .secondaryLabel
+            let lw = pinyin.size(withAttributes: [.font: label.font!]).width + 10
+            label.frame = CGRect(x: 2, y: 3, width: lw, height: 40)
             candidateBar.addSubview(label)
+            x = lw + 4
             let cands = candidates(for: pinyin)
             for (i, c) in cands.enumerated() {
                 addButton(c, bold: i == 0) { [weak self] in self?.commit(c) }
@@ -398,13 +402,13 @@ final class KeyboardViewController: UIInputViewController {
             }
             addButton(pinyin, bold: false) { [weak self] in self?.commit(self?.pinyin ?? "", raw: true) }
         } else {
-            let tip = UILabel(frame: CGRect(x: 6, y: 30, width: 300, height: 36))
+            let tip = UILabel(frame: CGRect(x: 6, y: 5, width: 300, height: 36))
             tip.text = chinese ? "打拼音选字，小猫陪你敲" : "English，点中/英切回拼音"
             tip.font = .systemFont(ofSize: 15)
             tip.textColor = .secondaryLabel
             candidateBar.addSubview(tip)
         }
-        candidateBar.contentSize = CGSize(width: max(x, candidateBar.bounds.width), height: 86)
+        candidateBar.contentSize = CGSize(width: max(x, candidateBar.bounds.width), height: 46)
         candidateBar.contentOffset = .zero
     }
 
@@ -452,12 +456,11 @@ final class KeyboardViewController: UIInputViewController {
     private func commit(_ text: String, raw: Bool = false) {
         guard !text.isEmpty else { return }
         if !raw && chinese && !pinyin.isEmpty {
-            var u = usage
-            u["\(pinyin)|\(text)", default: 0] += 1
-            if u.count > 200 {
-                u = Dictionary(uniqueKeysWithValues: u.sorted { $0.value > $1.value }.prefix(150).map { ($0.key, $0.value) })
+            usage["\(pinyin)|\(text)", default: 0] += 1
+            if usage.count > 200 {
+                usage = Dictionary(uniqueKeysWithValues: usage.sorted { $0.value > $1.value }.prefix(150).map { ($0.key, $0.value) })
             }
-            usage = u
+            saveUsage()
         }
         pinyin = ""
         textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: text.count, length: 0))
@@ -475,7 +478,7 @@ final class KeyboardViewController: UIInputViewController {
             addRow(Array("qwertyuiop").map(String.init))
             addRow(Array("asdfghjkl").map(String.init), sidePad: 19)
             addRow(["⇧"] + Array("zxcvbnm").map(String.init) + ["⌫"],
-                   weights: [1.45] + Array(repeating: 1.0, count: 7) + [1.45])
+                   weights: [1.35] + Array(repeating: 1.0, count: 7) + [1.35])
         case .numbers:
             addRow(Array("1234567890").map(String.init))
             addRow(["-", "/", ":", ";", "(", ")", "¥", "&", "@", "\""])
@@ -488,10 +491,10 @@ final class KeyboardViewController: UIInputViewController {
                    weights: [1.45] + Array(repeating: 1.0, count: 8) + [1.45])
         }
         var bottom: [String] = [mode == .letters ? "123" : "ABC"]
-        var weights: [CGFloat] = [1.25]
+        var weights: [CGFloat] = [1.4]
         if needsInputModeSwitchKey { bottom.append("🌐"); weights.append(0.95) }
         bottom += ["中/英", "空格", "换行"]
-        weights += [1.05, 3.6, 1.5]
+        weights += [1.0, 3.2, 1.6]
         addRow(bottom, weights: weights)
     }
 
@@ -506,12 +509,12 @@ final class KeyboardViewController: UIInputViewController {
             let b = UIButton(type: .custom)
             b.accessibilityIdentifier = title
             b.setTitle(display, for: .normal)
-            b.titleLabel?.font = .systemFont(ofSize: title.count > 1 ? 16 : 22)
+            b.titleLabel?.font = .systemFont(ofSize: title.count > 1 ? 16 : 24)
             b.setTitleColor(textColor, for: .normal)
             let special = ["⇧", "⌫", "123", "ABC", "#+=", "🌐", "中/英", "换行"].contains(title)
             b.backgroundColor = special ? specialColor : keyColor
             if title == "⇧" && (shifted || capsLock) { b.backgroundColor = keyColor }
-            b.layer.cornerRadius = 5
+            b.layer.cornerRadius = 8
             b.layer.shadowColor = UIColor.black.cgColor
             b.layer.shadowOpacity = dark ? 0.4 : 0.35
             b.layer.shadowOffset = CGSize(width: 0, height: 1)

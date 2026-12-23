@@ -46,7 +46,7 @@ final class CatStore {
 /// 代码绘制的打字小猫：打字双爪交替敲、尾巴摇；停打眨眼歪头呼吸；点它会眯眼生气。
 final class CatView: UIView {
     var skin: CatSkin = .black { didSet { setNeedsDisplay() } }
-    private var timer: Timer?
+    private var blinkTimer: Timer?
     private var t: CGFloat = 0
     private var lastKeyAt: TimeInterval = 0
     private var pawSide: CGFloat = 1          // 1 右爪下，-1 左爪下
@@ -67,31 +67,54 @@ final class CatView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        timer?.invalidate(); timer = nil
+        blinkTimer?.invalidate(); blinkTimer = nil
         guard window != nil else { return }
         skin = CatStore.skin
-        let tm = Timer(timeInterval: 1.0 / 20.0, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        RunLoop.main.add(tm, forMode: .common)
-        timer = tm
+        scheduleBlink()
+    }
+
+    // 待机不跑定时器全量重绘（旧版 20fps draw 是卡顿来源）：只用一次性定时器眨眼。
+    private func scheduleBlink() {
+        blinkTimer?.invalidate()
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: Double.random(in: 2.4...4.5), repeats: false) { [weak self] _ in
+            guard let self, self.window != nil else { return }
+            self.blinkUntil = CACurrentMediaTime() + 0.16
+            self.setNeedsDisplay()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+                self?.setNeedsDisplay(); self?.scheduleBlink()
+            }
+        }
     }
 
     func keyTapped() {
         lastKeyAt = CACurrentMediaTime()
         pawSide = -pawSide
         pawAnim = 1
+        t += 0.35
+        setNeedsDisplay()
+        // 动作走 transform（GPU 合成，不重绘）：整猫上下颠 + 左右歪，打字必动、肉眼可见。
+        // 旧版只靠 20fps 定时器改爪子位置，幅度太小，看起来像没动。
+        layer.removeAllAnimations()
+        transform = CGAffineTransform(translationX: 0, y: -3).rotated(by: pawSide * 0.05)
+        UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.45, initialSpringVelocity: 2,
+                       options: [.allowUserInteraction]) { self.transform = .identity }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
+            guard let self else { return }
+            if CACurrentMediaTime() - self.lastKeyAt >= 0.28 { self.pawAnim = 0; self.setNeedsDisplay() }
+        }
     }
 
     @objc private func tapped() {
         reactionUntil = CACurrentMediaTime() + 1.2
         pawAnim = 1
-    }
-
-    @objc private func tick() {
-        t += 1.0 / 20.0
-        if pawAnim > 0 { pawAnim = max(0, pawAnim - 0.12) }
-        let now = CACurrentMediaTime()
-        if now > nextBlink { blinkUntil = now + 0.16; nextBlink = now + Double.random(in: 2.2...4.5) }
         setNeedsDisplay()
+        layer.removeAllAnimations()
+        transform = CGAffineTransform(scaleX: 1.12, y: 0.9)
+        UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.4, initialSpringVelocity: 2,
+                       options: [.allowUserInteraction]) { self.transform = .identity }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) { [weak self] in
+            self?.pawAnim = 0; self?.setNeedsDisplay()
+        }
     }
 
     override func draw(_ rect: CGRect) {
@@ -112,7 +135,7 @@ final class CatView: UIView {
         ctx.scaleBy(x: s, y: s)
 
         // 尾巴
-        let wag = sin(t * (typing ? 9 : 3.2)) * (typing ? 16 : 10)
+        let wag = typing ? pawSide * 18 : sin(t * 3.2) * 10
         ctx.setStrokeColor(skin.body.cgColor)
         ctx.setLineWidth(15); ctx.setLineCap(.round)
         ctx.beginPath()
@@ -224,7 +247,7 @@ final class CatView: UIView {
         // 前爪（打字交替敲）
         for side: CGFloat in [-1, 1] {
             let active = (side == pawSide)
-            let lift = (typing || reacting) && active ? pawAnim * 20 : 0
+            let lift = (typing || reacting) && active ? pawAnim * 36 : 0
             let px = side * 34 - 17
             let py = -30 - lift
             ctx.setFillColor(skin.body.cgColor)
