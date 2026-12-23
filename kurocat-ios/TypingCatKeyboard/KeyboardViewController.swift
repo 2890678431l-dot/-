@@ -7,7 +7,10 @@ import UIKit
 final class KeyboardViewController: UIInputViewController {
     private let cat = CatView()
     private let candidateBar = UIScrollView()
-    private let keysStack = UIStackView()
+    private let keysView = UIView()
+    private let skinButton = UIButton(type: .system)
+    // 按键行数据，frame 手算布局用（不用 AutoLayout 排键，避免扩展加载时约束异常崩溃）
+    private var keyRows: [(buttons: [UIButton], sidePad: CGFloat, weights: [CGFloat])] = []
     private let bubble = UILabel()
     private var expandedView: UIView?
     private var mode: Mode = .letters
@@ -219,28 +222,10 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLoad()
         view.backgroundColor = bgColor
 
-        cat.translatesAutoresizingMaskIntoConstraints = false
-        candidateBar.translatesAutoresizingMaskIntoConstraints = false
         candidateBar.showsHorizontalScrollIndicator = false
-        keysStack.axis = .vertical
-        keysStack.spacing = 11
-        keysStack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(cat); view.addSubview(candidateBar); view.addSubview(keysStack)
+        view.addSubview(cat); view.addSubview(candidateBar); view.addSubview(keysView)
 
-        NSLayoutConstraint.activate([
-            cat.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
-            cat.topAnchor.constraint(equalTo: view.topAnchor, constant: 0),
-            cat.widthAnchor.constraint(equalToConstant: 82),
-            cat.heightAnchor.constraint(equalToConstant: 88),
-            candidateBar.leadingAnchor.constraint(equalTo: cat.trailingAnchor, constant: 2),
-            candidateBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-            candidateBar.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
-            candidateBar.heightAnchor.constraint(equalToConstant: 86),
-            keysStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 3),
-            keysStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -3),
-            keysStack.topAnchor.constraint(equalTo: cat.bottomAnchor, constant: 4),
-            keysStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6)
-        ])
+        // 键盘高度（标准做法：给 inputView 本身一条非 required 高度约束）
         let height = NSLayoutConstraint(item: view!, attribute: .height, relatedBy: .equal,
                                         toItem: nil, attribute: .notAnAttribute, multiplier: 1, constant: 356)
         height.priority = .defaultHigh
@@ -258,24 +243,56 @@ final class KeyboardViewController: UIInputViewController {
         bubble.layer.shadowRadius = 3
         view.addSubview(bubble)
 
-        let skinButton = UIButton(type: .system)
         skinButton.setTitle("换猫", for: .normal)
         skinButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
         skinButton.setTitleColor(.secondaryLabel, for: .normal)
         skinButton.backgroundColor = keyColor.withAlphaComponent(0.85)
         skinButton.layer.cornerRadius = 11
-        skinButton.translatesAutoresizingMaskIntoConstraints = false
         skinButton.addAction(UIAction { [weak self] _ in self?.cycleSkin() }, for: .touchUpInside)
         view.addSubview(skinButton)
-        NSLayoutConstraint.activate([
-            skinButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            skinButton.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-            skinButton.widthAnchor.constraint(equalToConstant: 50),
-            skinButton.heightAnchor.constraint(equalToConstant: 24)
-        ])
 
         rebuildKeys()
         refreshCandidates()
+    }
+
+
+    // 纯 frame 手算布局：猫+候选栏在上，按键区在下。彻底不用 AutoLayout 排键，
+    // 避免 v1.1.0 那种给未入层级视图激活跨视图约束、加载即崩的问题。
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let w = view.bounds.width
+        let h = view.bounds.height
+        guard w > 0, h > 0 else { return }
+        cat.frame = CGRect(x: 2, y: 0, width: 82, height: 88)
+        candidateBar.frame = CGRect(x: 86, y: 2, width: max(0, w - 90), height: 86)
+        skinButton.frame = CGRect(x: w - 58, y: 4, width: 50, height: 24)
+        let keysTop: CGFloat = 92
+        keysView.frame = CGRect(x: 3, y: keysTop, width: w - 6, height: max(0, h - keysTop - 6))
+        layoutKeys()
+        if let ev = expandedView { ev.frame = keysView.frame }
+    }
+
+    private func layoutKeys() {
+        let rowCount = keyRows.count
+        guard rowCount > 0 else { return }
+        let spacing: CGFloat = 11
+        let keyH: CGFloat = 54
+        let totalH = CGFloat(rowCount) * keyH + CGFloat(rowCount - 1) * spacing
+        var y = max(0, (keysView.bounds.height - totalH) / 2)
+        for row in keyRows {
+            let n = row.buttons.count
+            guard n > 0 else { y += keyH + spacing; continue }
+            let gap: CGFloat = 6
+            let avail = keysView.bounds.width - row.sidePad * 2 - gap * CGFloat(n - 1)
+            let totalWeight = row.weights.reduce(0, +)
+            var x = row.sidePad
+            for (i, b) in row.buttons.enumerated() {
+                let bw = totalWeight > 0 ? avail * row.weights[i] / totalWeight : avail / CGFloat(n)
+                b.frame = CGRect(x: x, y: y, width: bw, height: keyH)
+                x += bw + gap
+            }
+            y += keyH + spacing
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -393,7 +410,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func toggleExpanded(_ cands: [String]) {
         if let ev = expandedView { ev.removeFromSuperview(); expandedView = nil; return }
-        let ev = UIView(frame: keysStack.frame)
+        let ev = UIView(frame: keysView.frame)
         ev.backgroundColor = bgColor
         ev.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         let scroll = UIScrollView(frame: ev.bounds)
@@ -451,7 +468,8 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - 键盘布局（系统拼音 26 键位置）
     private func rebuildKeys() {
-        keysStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        keyRows.forEach { $0.buttons.forEach { $0.removeFromSuperview() } }
+        keyRows = []
         switch mode {
         case .letters:
             addRow(Array("qwertyuiop").map(String.init))
@@ -478,15 +496,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func addRow(_ titles: [String], sidePad: CGFloat = 0, weights: [CGFloat]? = nil) {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = 6
-        row.distribution = .fill
-        if sidePad > 0 {
-            let l = UIView(); l.widthAnchor.constraint(equalToConstant: sidePad).isActive = true
-            row.addArrangedSubview(l)
-        }
-        for (i, title) in titles.enumerated() {
+        var buttons: [UIButton] = []
+        for title in titles {
             let display: String
             if title == "⇧" { display = capsLock ? "⇪" : "⇧" }
             else if mode == .letters && (shifted || capsLock) && title.count == 1 && (title.first?.isLetter ?? false) {
@@ -505,20 +516,14 @@ final class KeyboardViewController: UIInputViewController {
             b.layer.shadowOpacity = dark ? 0.4 : 0.35
             b.layer.shadowOffset = CGSize(width: 0, height: 1)
             b.layer.shadowRadius = 0
-            b.heightAnchor.constraint(equalToConstant: 54).isActive = true
-            if let weights, i < weights.count, i > 0 {
-                b.widthAnchor.constraint(equalTo: row.arrangedSubviews[sidePad > 0 ? 1 : 0].widthAnchor,
-                                         multiplier: weights[i] / weights[0]).isActive = true
-            }
             b.addTarget(self, action: #selector(keyDown(_:)), for: .touchDown)
             b.addTarget(self, action: #selector(keyUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-            row.addArrangedSubview(b)
+            keysView.addSubview(b)
+            buttons.append(b)
         }
-        if sidePad > 0 {
-            let r = UIView(); r.widthAnchor.constraint(equalToConstant: sidePad).isActive = true
-            row.addArrangedSubview(r)
-        }
-        keysStack.addArrangedSubview(row)
+        let ws = (weights?.count == titles.count) ? weights! : Array(repeating: 1.0, count: titles.count)
+        keyRows.append((buttons: buttons, sidePad: sidePad, weights: ws))
+        if view.bounds.width > 0 { view.setNeedsLayout() }
     }
 
     @objc private func keyDown(_ sender: UIButton) {
