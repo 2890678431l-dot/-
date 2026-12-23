@@ -7,7 +7,9 @@ workflows:
       xcode: latest
     scripts:
       - name: Restore app icon
-        script: base64 -D -i kurocat-ios/icon.b64 -o kurocat-ios/TypingCat/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+        script: |
+          base64 -D -i kurocat-ios/icon.b64 -o kurocat-ios/TypingCat/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png
+          base64 -D -i kurocat-ios/cat.b64 -o kurocat-ios/TypingCat/cat.png
       - name: Build unsigned
         script: |
           xcodebuild \

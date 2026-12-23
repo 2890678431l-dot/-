@@ -1,20 +1,21 @@
 import UIKit
 
 enum CatSkin: Int, CaseIterable {
-    case black = 0, orange = 1, ragdoll = 2
-    var name: String { ["小黑猫", "大橘猫", "布偶猫"][rawValue] }
+    case black = 0, orange = 1, ragdoll = 2, photo = 3
+    var name: String { ["小黑猫", "大橘猫", "布偶猫", "我家猫"][rawValue] }
     var body: UIColor {
         switch self {
         case .black: return UIColor(red: 0.16, green: 0.16, blue: 0.20, alpha: 1)
         case .orange: return UIColor(red: 0.96, green: 0.62, blue: 0.25, alpha: 1)
         case .ragdoll: return UIColor(red: 0.97, green: 0.93, blue: 0.86, alpha: 1)
+        case .photo: return UIColor(red: 0.92, green: 0.78, blue: 0.58, alpha: 1)
         }
     }
     var belly: UIColor {
         switch self {
         case .black: return UIColor(red: 0.30, green: 0.30, blue: 0.36, alpha: 1)
         case .orange: return UIColor(red: 1.0, green: 0.85, blue: 0.62, alpha: 1)
-        case .ragdoll: return UIColor.white
+        case .ragdoll, .photo: return UIColor.white
         }
     }
     var ear: UIColor {
@@ -22,6 +23,7 @@ enum CatSkin: Int, CaseIterable {
         case .black: return UIColor(red: 0.16, green: 0.16, blue: 0.20, alpha: 1)
         case .orange: return UIColor(red: 0.96, green: 0.62, blue: 0.25, alpha: 1)
         case .ragdoll: return UIColor(red: 0.45, green: 0.32, blue: 0.24, alpha: 1)
+        case .photo: return UIColor(red: 0.92, green: 0.78, blue: 0.58, alpha: 1)
         }
     }
     var eye: UIColor {
@@ -29,6 +31,7 @@ enum CatSkin: Int, CaseIterable {
         case .black: return UIColor(red: 0.35, green: 0.95, blue: 0.45, alpha: 1)
         case .orange: return UIColor(red: 0.20, green: 0.55, blue: 0.25, alpha: 1)
         case .ragdoll: return UIColor(red: 0.25, green: 0.55, blue: 0.95, alpha: 1)
+        case .photo: return UIColor(red: 0.25, green: 0.18, blue: 0.10, alpha: 1)
         }
     }
 }
@@ -38,14 +41,18 @@ enum CatSkin: Int, CaseIterable {
 /// 键盘里点「换猫」按钮换皮肤，App 里选的皮肤只影响 App 预览。
 final class CatStore {
     static var skin: CatSkin {
-        get { CatSkin(rawValue: UserDefaults.standard.integer(forKey: "cat.skin")) ?? .black }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "cat.skin") }
+        // v1.3 换新 key：默认就是老大家的奶油金长毛猫（照片抠图），旧版存的小黑猫不再覆盖默认
+        get {
+            guard UserDefaults.standard.object(forKey: "cat.skin.v2") != nil else { return .photo }
+            return CatSkin(rawValue: UserDefaults.standard.integer(forKey: "cat.skin.v2")) ?? .photo
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "cat.skin.v2") }
     }
 }
 
 /// 代码绘制的打字小猫：打字双爪交替敲、尾巴摇；停打眨眼歪头呼吸；点它会眯眼生气。
 final class CatView: UIView {
-    var skin: CatSkin = .black { didSet { setNeedsDisplay() } }
+    var skin: CatSkin = .photo { didSet { updatePhoto(); setNeedsDisplay() } }
     private var blinkTimer: Timer?
     private var t: CGFloat = 0
     private var lastKeyAt: TimeInterval = 0
@@ -55,15 +62,36 @@ final class CatView: UIView {
     private var blinkUntil: TimeInterval = 0
     private var nextBlink: TimeInterval = 2
 
+    private let photoView = UIImageView()
+    private static let photoImage: UIImage? = {
+        guard let path = Bundle.main.path(forResource: "cat", ofType: "png") else { return nil }
+        return UIImage(contentsOfFile: path)
+    }()
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         isOpaque = false
+        photoView.contentMode = .scaleAspectFit
+        photoView.isUserInteractionEnabled = false
+        addSubview(photoView)
+        updatePhoto()
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         addGestureRecognizer(tap)
         isUserInteractionEnabled = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func updatePhoto() {
+        let show = skin == .photo && Self.photoImage != nil
+        photoView.image = show ? Self.photoImage : nil
+        photoView.isHidden = !show
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        photoView.frame = bounds
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -118,6 +146,7 @@ final class CatView: UIView {
     }
 
     override func draw(_ rect: CGRect) {
+        if skin == .photo && Self.photoImage != nil { return }  // 照片猫走 photoView，动画靠 transform
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         let now = CACurrentMediaTime()
         let typing = now - lastKeyAt < 0.9

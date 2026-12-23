@@ -14,6 +14,8 @@
 						D1B2C3D4E5F6000000000001 /* CatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B2C3D4E5F6000000000011 /* CatView.swift */; };
 		D1B2C3D4E5F6000000000002 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B2C3D4E5F6000000000012 /* KeyboardViewController.swift */; };
 		D1B2C3D4E5F6000000000003 /* CatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B2C3D4E5F6000000000013 /* CatView.swift */; };
+		E1B2C3D4E5F6000000000001 /* cat.png in Resources */ = {isa = PBXBuildFile; fileRef = E1B2C3D4E5F6000000000011 /* cat.png */; };
+		E1B2C3D4E5F6000000000002 /* cat.png in Resources */ = {isa = PBXBuildFile; fileRef = E1B2C3D4E5F6000000000012 /* cat.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +32,8 @@
 						D1B2C3D4E5F6000000000011 /* CatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatView.swift; sourceTree = "<group>"; };
 		D1B2C3D4E5F6000000000012 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		D1B2C3D4E5F6000000000013 /* CatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../TypingCat/CatView.swift; sourceTree = "<group>"; };
+		E1B2C3D4E5F6000000000011 /* cat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = cat.png; sourceTree = "<group>"; };
+		E1B2C3D4E5F6000000000012 /* cat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ../TypingCat/cat.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -84,6 +88,7 @@
 				A1B2C3D4E5F6000000000009 /* Info.plist */,
 				B1B2C3D4E5F6000000000014 /* TypingCat.entitlements */,
 				D1B2C3D4E5F6000000000011 /* CatView.swift */,
+				E1B2C3D4E5F6000000000011 /* cat.png */,
 			);
 			path = .;
 			sourceTree = "<group>";
@@ -95,6 +100,7 @@
 				B1B2C3D4E5F6000000000013 /* TypingCatKeyboard.entitlements */,
 				D1B2C3D4E5F6000000000012 /* KeyboardViewController.swift */,
 				D1B2C3D4E5F6000000000013 /* CatView.swift */,
+				E1B2C3D4E5F6000000000012 /* cat.png */,
 			);
 			path = ../TypingCatKeyboard;
 			sourceTree = "<group>";
@@ -181,6 +187,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F6000000000016 /* Assets.xcassets in Resources */,
+				E1B2C3D4E5F6000000000001 /* cat.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -188,6 +195,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E1B2C3D4E5F6000000000002 /* cat.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -280,7 +288,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				CODE_SIGN_ENTITLEMENTS = TypingCat.entitlements;
@@ -290,7 +298,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kurocat.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -303,7 +311,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				CODE_SIGN_ENTITLEMENTS = TypingCat.entitlements;
@@ -313,7 +321,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kurocat.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -326,7 +334,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ../TypingCatKeyboard/TypingCatKeyboard.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ../TypingCatKeyboard/Info.plist;
@@ -336,7 +344,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kurocat.ios.keyboard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -350,7 +358,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ../TypingCatKeyboard/TypingCatKeyboard.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ../TypingCatKeyboard/Info.plist;
@@ -360,7 +368,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kurocat.ios.keyboard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

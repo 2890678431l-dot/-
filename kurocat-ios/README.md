@@ -10,3 +10,4 @@ App 本体 + 自定义键盘扩展。小猫趴在键盘上方，用这个键盘�
 - 启用：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 打字小猫（不用开允许完全访问）
 - v1.1.1 修复键盘切换崩溃：v1.1.0 在 addRow 里给未加入视图层级的按键激活跨视图宽度约束，加载即抛 NSException（.ips 栈：NSLayoutConstraint _setActive ← addRow ← rebuildKeys ← viewDidLoad）；改纯 frame 手算布局，键盘内不再用 AutoLayout 排键
 - 编译：Codemagic 选 workflow「Build TypingCat unsigned IPA」，产物 TypingCat.zip，下载解压出 TypingCat.ipa 导入全能签，不要改名
+- v1.3.0 默认猫换成老大家的奶油金长毛猫照片抠图（透明底 cat.png，320px 级、约 38KB，键盘扩展内存友好），皮肤名「我家猫」，打字整猫上下颠+左右歪、点猫压扁回弹；小黑猫/大橘猫/布偶猫仍在「换猫」里。App 图标同为这只猫（1024 正方形、猫脸居中、奶油色干净背景）。cat.png 和图标 PNG 不直接推仓，走 cat.b64 / icon.b64，Codemagic 编译前 base64 还原
