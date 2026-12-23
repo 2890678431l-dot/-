@@ -2,6 +2,7 @@ import UIKit
 
 /// 打字小猫键盘：小猫趴在键盘上方，打字时双爪跟着敲。
 /// 中文是内置简易拼音（常用字候选），不是完整拼音输入法；长句请点地球键切回系统键盘。
+@objc(KeyboardViewController)
 final class KeyboardViewController: UIInputViewController {
     private let cat = CatView()
     private let candidateBar = UIScrollView()
@@ -134,6 +135,22 @@ final class KeyboardViewController: UIInputViewController {
         height.priority = .defaultHigh
         view.addConstraint(height)
 
+        let skinButton = UIButton(type: .system)
+        skinButton.setTitle("换猫", for: .normal)
+        skinButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        skinButton.setTitleColor(.secondaryLabel, for: .normal)
+        skinButton.backgroundColor = UIColor.white.withAlphaComponent(0.85)
+        skinButton.layer.cornerRadius = 12
+        skinButton.translatesAutoresizingMaskIntoConstraints = false
+        skinButton.addAction(UIAction { [weak self] _ in self?.cycleSkin() }, for: .touchUpInside)
+        view.addSubview(skinButton)
+        NSLayoutConstraint.activate([
+            skinButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+            skinButton.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            skinButton.widthAnchor.constraint(equalToConstant: 52),
+            skinButton.heightAnchor.constraint(equalToConstant: 26)
+        ])
+
         rebuildKeys()
         refreshCandidates()
     }
@@ -141,6 +158,13 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         cat.skin = CatStore.skin
+    }
+
+    private func cycleSkin() {
+        let next = CatSkin(rawValue: (cat.skin.rawValue + 1) % CatSkin.allCases.count) ?? .black
+        cat.skin = next
+        CatStore.skin = next
+        cat.keyTapped()
     }
 
     // MARK: - 候选栏
@@ -154,7 +178,8 @@ final class KeyboardViewController: UIInputViewController {
             b.setTitleColor(.label, for: .normal)
             b.backgroundColor = .white
             b.layer.cornerRadius = 10
-            let w = max(44, title.size(withAttributes: [.font: b.titleLabel!.font!]).width + 22)
+            let font = b.titleLabel?.font ?? .systemFont(ofSize: 17)
+            let w = max(44, title.size(withAttributes: [.font: font]).width + 22)
             b.frame = CGRect(x: x, y: 24, width: w, height: 40)
             b.addAction(UIAction { _ in action() }, for: .touchUpInside)
             candidateBar.addSubview(b)
@@ -222,7 +247,7 @@ final class KeyboardViewController: UIInputViewController {
             row.addArrangedSubview(l)
         }
         for (i, title) in titles.enumerated() {
-            let display = (mode == .letters && shifted && title.count == 1 && title.first!.isLetter)
+            let display = (mode == .letters && shifted && title.count == 1 && (title.first?.isLetter ?? false))
                 ? title.uppercased() : title
             let b = UIButton(type: .system)
             b.setTitle(display, for: .normal)
@@ -283,7 +308,7 @@ final class KeyboardViewController: UIInputViewController {
             if !pinyin.isEmpty { commit(pinyin) }
             textDocumentProxy.insertText("\n")
         default:
-            if chinese && mode == .letters && title.count == 1 && title.first!.isLetter {
+            if chinese && mode == .letters && title.count == 1 && (title.first?.isLetter ?? false) {
                 pinyin += title.lowercased()
                 refreshCandidates()
             } else {

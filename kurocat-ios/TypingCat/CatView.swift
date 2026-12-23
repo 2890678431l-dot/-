@@ -33,24 +33,19 @@ enum CatSkin: Int, CaseIterable {
     }
 }
 
+/// 皮肤只存各自的 standard defaults，不用 App Group：
+/// 自签证书的描述文件里通常没有 App Group 权限，扩展带着这个授权会被系统在加载时直接杀掉。
+/// 键盘里点「换猫」按钮换皮肤，App 里选的皮肤只影响 App 预览。
 final class CatStore {
-    static let groupID = "group.com.kurocat.ios"
     static var skin: CatSkin {
-        get {
-            let v = UserDefaults(suiteName: groupID)?.integer(forKey: "cat.skin")
-                ?? UserDefaults.standard.integer(forKey: "cat.skin")
-            return CatSkin(rawValue: v) ?? .black
-        }
-        set {
-            UserDefaults(suiteName: groupID)?.set(newValue.rawValue, forKey: "cat.skin")
-            UserDefaults.standard.set(newValue.rawValue, forKey: "cat.skin")
-        }
+        get { CatSkin(rawValue: UserDefaults.standard.integer(forKey: "cat.skin")) ?? .black }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "cat.skin") }
     }
 }
 
 /// 代码绘制的打字小猫：打字双爪交替敲、尾巴摇；停打眨眼歪头呼吸；点它会眯眼生气。
 final class CatView: UIView {
-    var skin: CatSkin = CatStore.skin { didSet { setNeedsDisplay() } }
+    var skin: CatSkin = .black { didSet { setNeedsDisplay() } }
     private var timer: Timer?
     private var t: CGFloat = 0
     private var lastKeyAt: TimeInterval = 0
@@ -75,7 +70,7 @@ final class CatView: UIView {
         timer?.invalidate(); timer = nil
         guard window != nil else { return }
         skin = CatStore.skin
-        let tm = Timer(timeInterval: 1.0 / 30.0, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        let tm = Timer(timeInterval: 1.0 / 20.0, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         RunLoop.main.add(tm, forMode: .common)
         timer = tm
     }
@@ -92,7 +87,7 @@ final class CatView: UIView {
     }
 
     @objc private func tick() {
-        t += 1.0 / 30.0
+        t += 1.0 / 20.0
         if pawAnim > 0 { pawAnim = max(0, pawAnim - 0.12) }
         let now = CACurrentMediaTime()
         if now > nextBlink { blinkUntil = now + 0.16; nextBlink = now + Double.random(in: 2.2...4.5) }
