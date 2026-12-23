@@ -1,0 +1,247 @@
+import UIKit
+
+enum CatSkin: Int, CaseIterable {
+    case black = 0, orange = 1, ragdoll = 2
+    var name: String { ["小黑猫", "大橘猫", "布偶猫"][rawValue] }
+    var body: UIColor {
+        switch self {
+        case .black: return UIColor(red: 0.16, green: 0.16, blue: 0.20, alpha: 1)
+        case .orange: return UIColor(red: 0.96, green: 0.62, blue: 0.25, alpha: 1)
+        case .ragdoll: return UIColor(red: 0.97, green: 0.93, blue: 0.86, alpha: 1)
+        }
+    }
+    var belly: UIColor {
+        switch self {
+        case .black: return UIColor(red: 0.30, green: 0.30, blue: 0.36, alpha: 1)
+        case .orange: return UIColor(red: 1.0, green: 0.85, blue: 0.62, alpha: 1)
+        case .ragdoll: return UIColor.white
+        }
+    }
+    var ear: UIColor {
+        switch self {
+        case .black: return UIColor(red: 0.16, green: 0.16, blue: 0.20, alpha: 1)
+        case .orange: return UIColor(red: 0.96, green: 0.62, blue: 0.25, alpha: 1)
+        case .ragdoll: return UIColor(red: 0.45, green: 0.32, blue: 0.24, alpha: 1)
+        }
+    }
+    var eye: UIColor {
+        switch self {
+        case .black: return UIColor(red: 0.35, green: 0.95, blue: 0.45, alpha: 1)
+        case .orange: return UIColor(red: 0.20, green: 0.55, blue: 0.25, alpha: 1)
+        case .ragdoll: return UIColor(red: 0.25, green: 0.55, blue: 0.95, alpha: 1)
+        }
+    }
+}
+
+final class CatStore {
+    static let groupID = "group.com.kurocat.ios"
+    static var skin: CatSkin {
+        get {
+            let v = UserDefaults(suiteName: groupID)?.integer(forKey: "cat.skin")
+                ?? UserDefaults.standard.integer(forKey: "cat.skin")
+            return CatSkin(rawValue: v) ?? .black
+        }
+        set {
+            UserDefaults(suiteName: groupID)?.set(newValue.rawValue, forKey: "cat.skin")
+            UserDefaults.standard.set(newValue.rawValue, forKey: "cat.skin")
+        }
+    }
+}
+
+/// 代码绘制的打字小猫：打字双爪交替敲、尾巴摇；停打眨眼歪头呼吸；点它会眯眼生气。
+final class CatView: UIView {
+    var skin: CatSkin = CatStore.skin { didSet { setNeedsDisplay() } }
+    private var timer: Timer?
+    private var t: CGFloat = 0
+    private var lastKeyAt: TimeInterval = 0
+    private var pawSide: CGFloat = 1          // 1 右爪下，-1 左爪下
+    private var pawAnim: CGFloat = 0          // 敲击动画进度
+    private var reactionUntil: TimeInterval = 0
+    private var blinkUntil: TimeInterval = 0
+    private var nextBlink: TimeInterval = 2
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        addGestureRecognizer(tap)
+        isUserInteractionEnabled = true
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        timer?.invalidate(); timer = nil
+        guard window != nil else { return }
+        skin = CatStore.skin
+        let tm = Timer(timeInterval: 1.0 / 30.0, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        RunLoop.main.add(tm, forMode: .common)
+        timer = tm
+    }
+
+    func keyTapped() {
+        lastKeyAt = CACurrentMediaTime()
+        pawSide = -pawSide
+        pawAnim = 1
+    }
+
+    @objc private func tapped() {
+        reactionUntil = CACurrentMediaTime() + 1.2
+        pawAnim = 1
+    }
+
+    @objc private func tick() {
+        t += 1.0 / 30.0
+        if pawAnim > 0 { pawAnim = max(0, pawAnim - 0.12) }
+        let now = CACurrentMediaTime()
+        if now > nextBlink { blinkUntil = now + 0.16; nextBlink = now + Double.random(in: 2.2...4.5) }
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let now = CACurrentMediaTime()
+        let typing = now - lastKeyAt < 0.9
+        let reacting = now < reactionUntil
+        let blinking = now < blinkUntil || reacting
+        let w = bounds.width, h = bounds.height
+        let s = min(w, h) / 200.0
+        let cx = w / 2
+        let ground = h - 14 * s
+        let breathe = typing ? 0 : sin(t * 2.2) * 2.5 * s
+        let tilt: CGFloat = typing ? sin(t * 10) * 0.03 : (reacting ? 0.10 : sin(t * 0.9) * 0.06)
+
+        ctx.saveGState()
+        ctx.translateBy(x: cx, y: ground)
+        ctx.scaleBy(x: s, y: s)
+
+        // 尾巴
+        let wag = sin(t * (typing ? 9 : 3.2)) * (typing ? 16 : 10)
+        ctx.setStrokeColor(skin.body.cgColor)
+        ctx.setLineWidth(15); ctx.setLineCap(.round)
+        ctx.beginPath()
+        ctx.move(to: CGPoint(x: 52, y: -34))
+        ctx.addQuadCurve(to: CGPoint(x: 92 + wag, y: -96), control: CGPoint(x: 96, y: -40))
+        ctx.strokePath()
+        ctx.setFillColor(skin.belly.cgColor)
+        ctx.fillEllipse(in: CGRect(x: 82 + wag, y: -108, width: 22, height: 22))
+
+        // 身体
+        ctx.setFillColor(skin.body.cgColor)
+        ctx.fillEllipse(in: CGRect(x: -58, y: -92 + breathe, width: 116, height: 92 - breathe))
+        ctx.setFillColor(skin.belly.cgColor)
+        ctx.fillEllipse(in: CGRect(x: -34, y: -66 + breathe, width: 68, height: 62 - breathe))
+        if skin == .orange {
+            ctx.setStrokeColor(UIColor(red: 0.85, green: 0.45, blue: 0.15, alpha: 1).cgColor)
+            ctx.setLineWidth(6)
+            for i in 0..<3 {
+                ctx.beginPath()
+                ctx.move(to: CGPoint(x: -50 + CGFloat(i) * 8, y: -78 + CGFloat(i) * 16))
+                ctx.addLine(to: CGPoint(x: -34 + CGFloat(i) * 8, y: -72 + CGFloat(i) * 16))
+                ctx.strokePath()
+            }
+        }
+
+        // 头（带歪头）
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: -96 + breathe)
+        ctx.rotate(by: tilt)
+        // 耳朵
+        for side: CGFloat in [-1, 1] {
+            ctx.setFillColor(skin.ear.cgColor)
+            ctx.beginPath()
+            ctx.move(to: CGPoint(x: side * 26, y: -34))
+            ctx.addLine(to: CGPoint(x: side * 52, y: -78))
+            ctx.addLine(to: CGPoint(x: side * 58, y: -26))
+            ctx.closePath(); ctx.fillPath()
+            ctx.setFillColor(UIColor(red: 1, green: 0.62, blue: 0.72, alpha: 1).cgColor)
+            ctx.beginPath()
+            ctx.move(to: CGPoint(x: side * 36, y: -38))
+            ctx.addLine(to: CGPoint(x: side * 49, y: -64))
+            ctx.addLine(to: CGPoint(x: side * 51, y: -32))
+            ctx.closePath(); ctx.fillPath()
+        }
+        ctx.setFillColor(skin.body.cgColor)
+        ctx.fillEllipse(in: CGRect(x: -56, y: -56, width: 112, height: 100))
+        if skin == .ragdoll {
+            ctx.setFillColor(UIColor(red: 0.45, green: 0.32, blue: 0.24, alpha: 0.9).cgColor)
+            ctx.fillEllipse(in: CGRect(x: -56, y: -56, width: 44, height: 62))
+            ctx.fillEllipse(in: CGRect(x: 12, y: -56, width: 44, height: 62))
+            ctx.setFillColor(skin.body.cgColor)
+            ctx.fillEllipse(in: CGRect(x: -30, y: -18, width: 60, height: 56))
+        }
+        // 眼睛
+        for side: CGFloat in [-1, 1] {
+            let ex = side * 24
+            if blinking {
+                ctx.setStrokeColor(UIColor.black.withAlphaComponent(0.75).cgColor)
+                ctx.setLineWidth(4); ctx.setLineCap(.round)
+                ctx.beginPath()
+                if reacting { // 生气斜眼
+                    ctx.move(to: CGPoint(x: ex - 11, y: -14 + (side < 0 ? 5 : 0)))
+                    ctx.addLine(to: CGPoint(x: ex + 11, y: -14 + (side < 0 ? 0 : 5)))
+                } else {
+                    ctx.move(to: CGPoint(x: ex - 11, y: -10))
+                    ctx.addQuadCurve(to: CGPoint(x: ex + 11, y: -10), control: CGPoint(x: ex, y: -2))
+                }
+                ctx.strokePath()
+            } else {
+                ctx.setFillColor(skin.eye.cgColor)
+                ctx.fillEllipse(in: CGRect(x: ex - 10, y: -24, width: 20, height: 26))
+                ctx.setFillColor(UIColor.black.cgColor)
+                ctx.fillEllipse(in: CGRect(x: ex - 4.5, y: -19, width: 9, height: 17))
+                ctx.setFillColor(UIColor.white.cgColor)
+                ctx.fillEllipse(in: CGRect(x: ex - 6, y: -22, width: 6, height: 6))
+            }
+        }
+        // 鼻子嘴巴
+        ctx.setFillColor(UIColor(red: 1, green: 0.45, blue: 0.58, alpha: 1).cgColor)
+        ctx.beginPath()
+        ctx.move(to: CGPoint(x: -6, y: 6)); ctx.addLine(to: CGPoint(x: 6, y: 6)); ctx.addLine(to: CGPoint(x: 0, y: 13))
+        ctx.closePath(); ctx.fillPath()
+        ctx.setStrokeColor(UIColor.black.withAlphaComponent(0.65).cgColor)
+        ctx.setLineWidth(3); ctx.setLineCap(.round)
+        ctx.beginPath()
+        if reacting {
+            ctx.move(to: CGPoint(x: -9, y: 26)); ctx.addQuadCurve(to: CGPoint(x: 9, y: 26), control: CGPoint(x: 0, y: 18))
+        } else {
+            ctx.move(to: CGPoint(x: 0, y: 13)); ctx.addQuadCurve(to: CGPoint(x: -11, y: 22), control: CGPoint(x: -6, y: 20))
+            ctx.move(to: CGPoint(x: 0, y: 13)); ctx.addQuadCurve(to: CGPoint(x: 11, y: 22), control: CGPoint(x: 6, y: 20))
+        }
+        ctx.strokePath()
+        // 腮红 + 胡须
+        ctx.setFillColor(UIColor(red: 1, green: 0.6, blue: 0.7, alpha: 0.45).cgColor)
+        ctx.fillEllipse(in: CGRect(x: -50, y: 8, width: 20, height: 12))
+        ctx.fillEllipse(in: CGRect(x: 30, y: 8, width: 20, height: 12))
+        ctx.setStrokeColor(UIColor.white.withAlphaComponent(0.7).cgColor)
+        ctx.setLineWidth(2.5)
+        for side: CGFloat in [-1, 1] {
+            for i in 0..<3 {
+                ctx.beginPath()
+                ctx.move(to: CGPoint(x: side * 34, y: 10 + CGFloat(i) * 7))
+                ctx.addLine(to: CGPoint(x: side * 62, y: 4 + CGFloat(i) * 9))
+                ctx.strokePath()
+            }
+        }
+        ctx.restoreGState()
+
+        // 前爪（打字交替敲）
+        for side: CGFloat in [-1, 1] {
+            let active = (side == pawSide)
+            let lift = (typing || reacting) && active ? pawAnim * 20 : 0
+            let px = side * 34 - 17
+            let py = -30 - lift
+            ctx.setFillColor(skin.body.cgColor)
+            ctx.fillEllipse(in: CGRect(x: px, y: py, width: 34, height: 30))
+            ctx.setFillColor(skin.belly.cgColor)
+            ctx.fillEllipse(in: CGRect(x: px + 6, y: py + 14, width: 22, height: 14))
+        }
+        // 脚
+        ctx.setFillColor(skin.body.cgColor)
+        ctx.fillEllipse(in: CGRect(x: -64, y: -18, width: 40, height: 20))
+        ctx.fillEllipse(in: CGRect(x: 24, y: -18, width: 40, height: 20))
+
+        ctx.restoreGState()
+    }
+}
