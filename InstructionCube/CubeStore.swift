@@ -436,11 +436,11 @@ enum CubeStore {
                 ctx.cgContext.translateBy(x: -size.width / 2, y: -top)
             }
             switch state.lockStyle ?? "classic" {
-            case "week": drawWeek(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
-            case "month": drawMonth(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
-            case "timeline": drawTimeline(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
-            case "cards": drawCards(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
-            default: drawClassic(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
+            case "week": drawWeek(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            case "month": drawMonth(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            case "timeline": drawTimeline(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            case "cards": drawCards(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            default: drawClassic(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
             }
         }
     }
