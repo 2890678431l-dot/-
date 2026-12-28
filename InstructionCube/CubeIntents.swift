@@ -24,18 +24,30 @@ struct PendingOptions: DynamicOptionsProvider {
     func results() async throws -> [String] { CubeStore.pendingTitles() }
 }
 
+enum CheckMode: String, AppEnum {
+    case check = "勾选完成"
+    case delete = "删除完成项"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "处理方式"
+    static var caseDisplayRepresentations: [CheckMode: DisplayRepresentation] = [
+        .check: "勾选完成",
+        .delete: "删除完成项"
+    ]
+}
+
 struct CubeCheckIntent: AppIntent {
     static var title: LocalizedStringResource = "羊羊待办·勾选"
     static var description = IntentDescription("勾选完成一项并返回锁屏壁纸图，后接「设定墙纸」动作")
     @Parameter(title: "完成哪一项", optionsProvider: PendingOptions())
     var taskTitle: String
+    @Parameter(title: "处理方式", default: .check)
+    var mode: CheckMode
     static var parameterSummary: some ParameterSummary {
-        Summary("勾选 \(\.$taskTitle)")
+        Summary("勾选 \(\.$taskTitle)，\(\.$mode)")
     }
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog {
-        let ok = CubeStore.toggle(title: taskTitle)
+        let ok = CubeStore.toggle(title: taskTitle, delete: mode == .delete)
         let url = CubeStore.wallpaperFile() ?? FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
-        return .result(value: IntentFile(fileURL: url), dialog: ok ? "已完成：\(taskTitle)" : "没找到这一项")
+        return .result(value: IntentFile(fileURL: url), dialog: ok ? (mode == .delete ? "已删除：\(taskTitle)" : "已完成：\(taskTitle)") : "没找到这一项")
     }
 }
 

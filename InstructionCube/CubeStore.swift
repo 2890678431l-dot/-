@@ -298,15 +298,34 @@ enum CubeStore {
         return (due, title, repeatRule)
     }
 
-    static func toggle(title: String) -> Bool {
+    static func toggle(title: String, delete: Bool = false) -> Bool {
         var state = load()
         let key = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let idx = state.tasks.firstIndex(where: { !$0.completed && isVisibleToday($0) && ($0.title == key || key.contains($0.title) || $0.title.contains(key)) }) else { return false }
-        state.tasks[idx].completed = true
-        state.tasks[idx].completedAt = ISO8601DateFormatter().string(from: Date())
-        spawnNext(in: &state, from: state.tasks[idx])
+        let task = state.tasks[idx]
+        if delete {
+            state.tasks.remove(at: idx)
+        } else {
+            state.tasks[idx].completed = true
+            state.tasks[idx].completedAt = ISO8601DateFormatter().string(from: Date())
+        }
+        spawnNext(in: &state, from: task)
         save(state)
         return true
+    }
+
+    // 每日刷新：删掉昨天及更早勾选完成的，没完成的保留；今天完成的先留着
+    static func cleanupYesterdayCompleted() {
+        var state = load()
+        let startToday = Calendar.current.startOfDay(for: Date())
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let iso2 = ISO8601DateFormatter()
+        let before = state.tasks.count
+        state.tasks.removeAll { t in
+            guard t.completed, let ca = t.completedAt, let d = iso.date(from: ca) ?? iso2.date(from: ca) else { return false }
+            return d < startToday
+        }
+        if state.tasks.count != before { save(state) }
     }
 
     static func spawnNext(in state: inout CubeSharedState, from task: CubeTaskItem) {
@@ -1230,6 +1249,7 @@ enum CubeStore {
     }
 
     static func wallpaperFile() -> URL? {
+        cleanupYesterdayCompleted()
         let img = wallpaperImage()
         guard let data = img.pngData() else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
