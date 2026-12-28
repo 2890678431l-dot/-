@@ -1758,7 +1758,7 @@ function render(options) {
       '<div class="sheet-kicker">快速记录 · QUICK CAPTURE</div><h2 class="sheet-title" id="sheetTitle">要添加什么？</h2>' +
       '<p class="sheet-sub">可以写「<b>下周三下午3点 开会 #工作</b>」，每行一项。未来安排到了当天会自动上锁屏。</p></div></div>' +
       '<div class="input-wrap"><textarea id="addInput" class="write-area" rows="3" maxlength="600" enterkeyhint="enter" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="明天早上 10:30 小组开会 #工作" aria-label="待办内容"></textarea></div>' +
-      '<label class="field-label" for="addCategory">放进哪个分组（可自己打新分组）</label><input id="addCategory" class="text-field" type="text" maxlength="12" autocomplete="off" placeholder="例如 重要">' +
+      '<label class="field-label" for="addCategory">放进哪个分组</label><div class="cat-picks" id="addCatPicks">' + ['工作','生活','学习','其他'].map(function(c){ return '<button class="cat-pick" type="button" data-add-cat="' + c + '" style="--c:' + ((state.settings && state.settings.catColors && state.settings.catColors[c]) || P.colorForCategory(c)) + '"><i></i>' + c + '</button>'; }).join('') + '</div><input id="addCategory" class="text-field" type="text" maxlength="12" autocomplete="off" placeholder="自定义分组：自己打新分组名">' +
       '<div class="parse-preview" id="parsePreview" aria-live="polite"></div>' +
       '<div class="examples" aria-label="试试这些例子"><span class="examples-label">试一句</span>' +
       '<button class="example-chip" type="button" data-example="明早10:30 小组开会 #工作">明早 10:30 小组开会 #工作</button>' +
@@ -1803,6 +1803,13 @@ function render(options) {
     Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-example]'), function (btn) {
       btn.addEventListener('click', function () {
         input.value = btn.dataset.example; drawPreview(); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+      });
+    });
+    Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-add-cat]'), function (btn) {
+      btn.addEventListener('click', function () {
+        document.getElementById('addCategory').value = btn.dataset.addCat;
+        Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-add-cat]'), function (b) { b.classList.toggle('is-active', b === btn); });
+        haptic('selection');
       });
     });
     document.getElementById('addCancel').addEventListener('click', closeOverlay);
@@ -1920,7 +1927,7 @@ function render(options) {
   function openEdit(id) {
     var task = findTask(id); if (!task) return;
     ui.editingId = id;
-    var categories = ['工作', '学习', '生活', '运动', '其他'];
+    var categories = ['工作', '生活', '学习', '其他'];
     state.tasks.forEach(function (t) { if (categories.indexOf(t.category) < 0) categories.push(t.category); });
     var swatches = ['#ff6274','#5292ff','#ffb34d','#30d6a5','#a98bff','#ff8b6b','#35cfd4','#e987f2','#f0c85a','#8ed86f'].map(function (hex) {
       return '<button class="cat-pick" type="button" data-color="' + hex + '" style="--c:' + hex + '"><i></i></button>';

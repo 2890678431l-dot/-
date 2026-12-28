@@ -3,18 +3,35 @@ import Foundation
 import UIKit
 import UniformTypeIdentifiers
 
+struct GroupOptions: DynamicOptionsProvider {
+    func results() async throws -> [String] {
+        var groups = ["工作", "生活", "学习", "其他"]
+        for t in CubeStore.load().tasks where !groups.contains(t.category) { groups.append(t.category) }
+        groups.append("自定义分组")
+        return groups
+    }
+}
+
 struct CubeAddIntent: AppIntent {
     static var title: LocalizedStringResource = "羊羊待办·添加"
     static var description = IntentDescription("添加待办并返回锁屏壁纸图，后接「设定墙纸」动作")
     @Parameter(title: "要添加什么", description: "可以写「明天下午3点 写周报 #工作」，每行一项")
     var text: String
-    @Parameter(title: "放进哪个分组", description: "填已有分组或新分组名，留空进其他")
+    @Parameter(title: "放进哪个分组", description: "选工作/生活/学习/其他，或选自定义分组再输入", optionsProvider: GroupOptions())
     var group: String
+    @Parameter(title: "自定义分组名", description: "选了自定义分组时填这里", default: "")
+    var customGroup: String
     static var parameterSummary: some ParameterSummary {
         Summary("添加待办 \(\.$text) 到 \(\.$group)")
     }
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog {
-        let n = CubeStore.parseAndAdd(text, group: group)
+        var g = group.trimmingCharacters(in: .whitespacesAndNewlines)
+        if g == "自定义分组" {
+            let c = customGroup.trimmingCharacters(in: .whitespacesAndNewlines)
+            if c.isEmpty { throw $customGroup.needsValueError("输入自定义分组名") }
+            g = c
+        }
+        let n = CubeStore.parseAndAdd(text, group: g)
         let url = CubeStore.wallpaperFile() ?? FileManager.default.temporaryDirectory.appendingPathComponent("cube-wallpaper.png")
         return .result(value: IntentFile(fileURL: url), dialog: "已添加 \(n) 项")
     }
