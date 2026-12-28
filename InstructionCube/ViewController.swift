@@ -73,6 +73,14 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
             }
             return
         }
+        if kind == "refreshLock" {
+            let name = "羊羊待办·刷新"
+            let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name
+            if let url = URL(string: "shortcuts://run-shortcut?name=\(encoded)") {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
+            return
+        }
         switch kind {
         case "success":
             let g = UINotificationFeedbackGenerator(); g.prepare(); g.notificationOccurred(.success)

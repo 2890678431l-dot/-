@@ -529,6 +529,9 @@ body:not([data-page="tasks"]) .hero-clock{display:none}
 .board{margin:14px 12px 0;border-radius:30px 30px 0 0;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.85);border-bottom:none;box-shadow:0 -10px 34px rgba(190,140,190,.16);backdrop-filter:blur(22px)}
 .board-date{color:rgba(63,52,86,.62)}
 .pending-pill{color:#2b2438}.pending-pill.is-all-done{color:#0b9b78}
+.board-actions{display:flex;align-items:center;gap:10px}
+.refresh-lock-btn{border:none;border-radius:999px;padding:7px 12px;background:linear-gradient(135deg,#ff9ec4,#a98bff);color:#fff;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(190,140,190,.25)}
+.refresh-lock-btn:active{transform:scale(.96)}
 .view-tab{color:rgba(63,52,86,.62);background:rgba(255,255,255,.65);border-color:rgba(120,90,160,.1)}
 .view-tab.is-active{color:#fff;background:linear-gradient(135deg,#ff9ec4,#a98bff)}
 .search-input{background:rgba(255,255,255,.8);border-color:rgba(120,90,160,.12);color:#2b2438}
@@ -650,7 +653,7 @@ body:not([data-page="tasks"]) .dock{display:none}
     <main class="board" aria-label="今日待办">
       <div class="board-head">
         <div class="board-date" id="boardDate">今天</div>
-        <div class="pending-pill" id="pendingSummary">还有 0 项</div>
+        <div class="board-actions"><div class="pending-pill" id="pendingSummary">还有 0 项</div><button class="refresh-lock-btn" id="refreshLockBtn" type="button">刷新锁屏</button></div>
       </div>
       <div class="view-tabs" id="viewTabs" role="tablist" aria-label="视图切换">
         <button class="view-tab is-active" type="button" data-view="today">今天</button>
@@ -2293,6 +2296,11 @@ function render(options) {
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-open-add]'), function (btn) { btn.addEventListener('click', function () { openAdd(''); }); });
   els.checkBtn.addEventListener('click', openCheck);
+  var refreshLockBtn = document.getElementById('refreshLockBtn');
+  if (refreshLockBtn) refreshLockBtn.addEventListener('click', function () {
+    saveState(); haptic('medium'); showToast('正在刷新锁屏');
+    try { window.webkit.messageHandlers.cube.postMessage('refreshLock'); } catch (err) {}
+  });
   var viewTabs = document.getElementById('viewTabs');
   if (viewTabs) viewTabs.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-view]'); if (!btn) return;
