@@ -1177,6 +1177,7 @@ body:not([data-page="tasks"]) .dock{display:none}
     if ([0,3,5,8].indexOf(st.perGroupLimit) < 0) st.perGroupLimit = 0;
     ['borderWidth','borderScale'].forEach(function(k){ var v = parseInt(st[k], 10); st[k] = isNaN(v) ? 100 : Math.min(110, Math.max(80, Math.round(v / 5) * 5)); });
     var fv = parseInt(st.fontScale, 10); st.fontScale = isNaN(fv) ? 100 : Math.min(130, Math.max(85, Math.round(fv / 5) * 5));
+    var fd = parseInt(st.fontDepth, 10); st.fontDepth = isNaN(fd) ? 100 : Math.min(150, Math.max(50, Math.round(fd / 5) * 5));
     if (['default','#FFFFFF','#2B2438','#FF8FB8','#A98BFF','#5EA8FF','#2FBF8F','#FF9F43','#FFC93C','#FF6B6B'].indexOf(st.fontColor) < 0) st.fontColor = 'default';
     if (['custom','none','pinkSheep','blueSky','mint','peach','lavender','lemon'].indexOf(st.wallpaperPreset) < 0) st.wallpaperPreset = 'custom';
     if (typeof st.lockNoteId !== 'string') st.lockNoteId = '';
@@ -1213,8 +1214,8 @@ body:not([data-page="tasks"]) .dock{display:none}
     // 快捷指令在锁屏改过的数据通过原生注入，更新的优先
     try {
       if (window.__cubeShared) {
-        var shared = normalizeState({ tasks: window.__cubeShared.tasks, updatedAt: window.__cubeShared.updatedAt, countdowns: window.__cubeShared.countdowns, notes: window.__cubeShared.notes, settings: { wallpaperPreset: window.__cubeShared.wallpaperPreset, lockNoteId: window.__cubeShared.lockNoteId, cardNote: window.__cubeShared.cardNote, lockStyle: window.__cubeShared.lockStyle, cardToday: window.__cubeShared.cardToday, cardWeek: window.__cubeShared.cardWeek, cardCountdown: window.__cubeShared.cardCountdown, cardStats: window.__cubeShared.cardStats, showCompleted: window.__cubeShared.showCompleted, perGroupLimit: window.__cubeShared.perGroupLimit, glassBorder: window.__cubeShared.glassBorder, borderWidth: window.__cubeShared.borderWidth, borderScale: window.__cubeShared.borderScale, fontScale: window.__cubeShared.fontScale, fontColor: window.__cubeShared.fontColor } });
-        if (shared && shared.tasks) { if (local && local.tasks) { var seen = {}; shared.tasks.forEach(function (t) { seen[t.title + '|' + t.category] = 1; }); local.tasks.forEach(function (t) { if (!seen[t.title + '|' + t.category]) shared.tasks.push(t); }); } if (local && local.settings) { var ls = local.settings, ss = shared.settings; shared.settings = ls; ['lockStyle','cardToday','cardWeek','cardCountdown','cardStats','cardNote','showCompleted','perGroupLimit','glassBorder','borderWidth','borderScale','fontScale','fontColor','wallpaperPreset','lockNoteId'].forEach(function(k){ if (window.__cubeShared[k] !== undefined && window.__cubeShared[k] !== null) shared.settings[k] = ss[k]; }); } if ((!shared.countdowns || !shared.countdowns.length) && local && local.countdowns) shared.countdowns = local.countdowns; if ((!shared.notes || !shared.notes.length) && local && local.notes) shared.notes = local.notes; if (window.__cubeShared.catColors) { shared.settings = shared.settings || {}; shared.settings.catColors = window.__cubeShared.catColors; } return shared; }
+        var shared = normalizeState({ tasks: window.__cubeShared.tasks, updatedAt: window.__cubeShared.updatedAt, countdowns: window.__cubeShared.countdowns, notes: window.__cubeShared.notes, settings: { wallpaperPreset: window.__cubeShared.wallpaperPreset, lockNoteId: window.__cubeShared.lockNoteId, cardNote: window.__cubeShared.cardNote, lockStyle: window.__cubeShared.lockStyle, cardToday: window.__cubeShared.cardToday, cardWeek: window.__cubeShared.cardWeek, cardCountdown: window.__cubeShared.cardCountdown, cardStats: window.__cubeShared.cardStats, showCompleted: window.__cubeShared.showCompleted, perGroupLimit: window.__cubeShared.perGroupLimit, glassBorder: window.__cubeShared.glassBorder, borderWidth: window.__cubeShared.borderWidth, borderScale: window.__cubeShared.borderScale, fontScale: window.__cubeShared.fontScale, fontColor: window.__cubeShared.fontColor, fontDepth: window.__cubeShared.fontDepth } });
+        if (shared && shared.tasks) { if (local && local.tasks) { var seen = {}; shared.tasks.forEach(function (t) { seen[t.title + '|' + t.category] = 1; }); local.tasks.forEach(function (t) { if (!seen[t.title + '|' + t.category]) shared.tasks.push(t); }); } if (local && local.settings) { var ls = local.settings, ss = shared.settings; shared.settings = ls; ['lockStyle','cardToday','cardWeek','cardCountdown','cardStats','cardNote','showCompleted','perGroupLimit','glassBorder','borderWidth','borderScale','fontScale','fontColor','fontDepth','wallpaperPreset','lockNoteId'].forEach(function(k){ if (window.__cubeShared[k] !== undefined && window.__cubeShared[k] !== null) shared.settings[k] = ss[k]; }); } if ((!shared.countdowns || !shared.countdowns.length) && local && local.countdowns) shared.countdowns = local.countdowns; if ((!shared.notes || !shared.notes.length) && local && local.notes) shared.notes = local.notes; if (window.__cubeShared.catColors) { shared.settings = shared.settings || {}; shared.settings.catColors = window.__cubeShared.catColors; } return shared; }
       }
     } catch (e3) { /* 忽略 */ }
     if (local) return local;
@@ -1225,7 +1226,7 @@ body:not([data-page="tasks"]) .dock{display:none}
   function saveState() {
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { memoryFallback = true; }
     state.updatedAt = Date.now();
-    var st2 = state.settings || {}; postNativeDiagnostic('sync:' + JSON.stringify({ tasks: state.tasks, updatedAt: state.updatedAt, catColors: st2.catColors || {}, countdowns: state.countdowns || [], notes: state.notes || [], lockNoteId: st2.lockNoteId || '', cardNote: st2.cardNote !== false, wallpaperPreset: st2.wallpaperPreset || 'custom', lockStyle: st2.lockStyle || 'classic', cardToday: st2.cardToday !== false, cardWeek: st2.cardWeek !== false, cardCountdown: st2.cardCountdown !== false, cardStats: st2.cardStats !== false, showCompleted: st2.showCompleted !== false, perGroupLimit: st2.perGroupLimit || 0, glassBorder: st2.glassBorder !== false, borderWidth: st2.borderWidth || 100, borderScale: st2.borderScale || 100, fontScale: st2.fontScale || 100, fontColor: st2.fontColor || 'default' }));
+    var st2 = state.settings || {}; postNativeDiagnostic('sync:' + JSON.stringify({ tasks: state.tasks, updatedAt: state.updatedAt, catColors: st2.catColors || {}, countdowns: state.countdowns || [], notes: state.notes || [], lockNoteId: st2.lockNoteId || '', cardNote: st2.cardNote !== false, wallpaperPreset: st2.wallpaperPreset || 'custom', lockStyle: st2.lockStyle || 'classic', cardToday: st2.cardToday !== false, cardWeek: st2.cardWeek !== false, cardCountdown: st2.cardCountdown !== false, cardStats: st2.cardStats !== false, showCompleted: st2.showCompleted !== false, perGroupLimit: st2.perGroupLimit || 0, glassBorder: st2.glassBorder !== false, borderWidth: st2.borderWidth || 100, borderScale: st2.borderScale || 100, fontScale: st2.fontScale || 100, fontColor: st2.fontColor || 'default', fontDepth: st2.fontDepth || 100 }));
   }
   function haptic(kind) {
     if (!state || !state.settings || state.settings.haptics === false) return;
@@ -1428,7 +1429,7 @@ body:not([data-page="tasks"]) .dock{display:none}
     var cur = state.settings.fontColor || 'default';
     return '<div class="color-row"><b>待办字体颜色</b><small>App 待办列表和锁屏待办文字一起变。亮壁纸选深色字，暗壁纸选浅色字；默认锁屏是白色。改完刷新锁屏生效。</small><div class="color-swatches">' +
       FONT_COLORS.map(function(c){ return '<button class="color-swatch' + (cur === c[0] ? ' is-active' : '') + '" type="button" data-font-color="' + c[0] + '" title="' + c[1] + '" aria-label="字体颜色' + c[1] + '" style="background:' + c[0] + '"></button>'; }).join('') +
-      '<button class="color-default' + (cur === 'default' ? ' is-active' : '') + '" type="button" data-font-color="default">恢复默认</button></div></div>';
+       '<button class="color-default' + (cur === 'default' ? ' is-active' : '') + '" type="button" data-font-color="default">恢复默认</button></div>' + sizeRowHtml('fontDepth','字体颜色深浅','往左变浅，往右变深，调完刷新锁屏生效',50,150) + '</div>';
   }
   function discoverHtml() {
     var st = state.settings;
@@ -1523,7 +1524,8 @@ body:not([data-page="tasks"]) .dock{display:none}
     if (cancel) cancel.addEventListener('click', closeOverlay);
     setTimeout(function(){ var i = document.getElementById('noteInput'); if (i) try { i.focus({preventScroll:true}); } catch(e){ i.focus(); } }, 120);
   }
-  function applyFontScale() { document.documentElement.style.setProperty('--task-font-scale', String(((state.settings && state.settings.fontScale) || 100) / 100)); var fc = state.settings && state.settings.fontColor; document.documentElement.style.setProperty('--task-font-color', (!fc || fc === 'default') ? '#2b2438' : fc); }
+  function shadeHex(hex, depth) { var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255, t = depth < 100 ? 255 : 0, k = Math.abs(depth - 100) / 100; function mix(c){ return Math.round(c + (t - c) * k); } return 'rgb(' + mix(r) + ',' + mix(g) + ',' + mix(b) + ')'; }
+  function applyFontScale() { document.documentElement.style.setProperty('--task-font-scale', String(((state.settings && state.settings.fontScale) || 100) / 100)); var fc = state.settings && state.settings.fontColor; var base = (!fc || fc === 'default') ? '#2b2438' : fc; document.documentElement.style.setProperty('--task-font-color', shadeHex(base, (state.settings && state.settings.fontDepth) || 100)); }
     function moveTabSlider() {
     if (window.__tabDragging) return;
     var bar = document.getElementById('tabbar'), slider = document.getElementById('tabSlider');
@@ -2211,7 +2213,7 @@ function render(options) {
     Array.prototype.forEach.call(els.sheet.querySelectorAll('[data-size]'), function(input){
       input.addEventListener('input', function(){
         st[input.dataset.size] = parseInt(input.value, 10);
-        if (input.dataset.size === 'fontScale') applyFontScale();
+        if (input.dataset.size === 'fontScale' || input.dataset.size === 'fontDepth') applyFontScale();
         var lab = document.getElementById('val-' + input.dataset.size);
         if (lab) lab.textContent = input.value + '%';
         saveState();
@@ -2334,7 +2336,7 @@ function render(options) {
   els.taskList.addEventListener('input', function (e) {
     var input = e.target.closest('[data-size]'); if (!input) return;
     state.settings[input.dataset.size] = parseInt(input.value, 10);
-    if (input.dataset.size === 'fontScale') applyFontScale();
+    if (input.dataset.size === 'fontScale' || input.dataset.size === 'fontDepth') applyFontScale();
     var lab = document.getElementById('val-' + input.dataset.size);
     if (lab) lab.textContent = input.value + '%';
     saveState();

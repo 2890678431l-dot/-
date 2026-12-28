@@ -48,6 +48,7 @@ struct CubeSharedState: Codable {
     var borderScale: Int? = nil // 整体缩放百分比 80-110，默认 100
     var fontScale: Int? = nil // 待办字体大小百分比 85-130，默认 100
     var fontColor: String? = nil // 待办字体颜色 #RRGGBB，nil/default 锁屏默认白色
+    var fontDepth: Int? = nil // 字体颜色深浅 50-150，默认100，<100变浅 >100变深
     var notes: [CubeNote]? = nil
     var lockNoteId: String? = nil
     var cardNote: Bool? = nil
@@ -590,9 +591,16 @@ enum CubeStore {
               let v = UInt32(hex.dropFirst(), radix: 16) else {
             return UIColor(white: 1, alpha: alpha)
         }
-        return UIColor(red: CGFloat((v >> 16) & 0xFF) / 255,
-                       green: CGFloat((v >> 8) & 0xFF) / 255,
-                       blue: CGFloat(v & 0xFF) / 255, alpha: alpha)
+        var r = CGFloat((v >> 16) & 0xFF) / 255
+        var g = CGFloat((v >> 8) & 0xFF) / 255
+        var b = CGFloat(v & 0xFF) / 255
+        let depth = min(max(state.fontDepth ?? 100, 50), 150)
+        if depth != 100 {
+            let target: CGFloat = depth < 100 ? 1 : 0
+            let k = CGFloat(abs(depth - 100)) / 100
+            r += (target - r) * k; g += (target - g) * k; b += (target - b) * k
+        }
+        return UIColor(red: r, green: g, blue: b, alpha: alpha)
     }
 
     static func timeLabel(_ task: CubeTaskItem) -> String {
