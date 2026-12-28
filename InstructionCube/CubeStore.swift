@@ -44,6 +44,7 @@ struct CubeSharedState: Codable {
     var showCompleted: Bool? = nil
     var perGroupLimit: Int? = nil
     var glassBorder: Bool? = nil
+    var glassOpacity: Int? = nil // 玻璃不透明度0-100默认20，0全透明100不透明
     var borderWidth: Int? = nil // 边框宽度百分比 80-110，默认 100
     var borderScale: Int? = nil // 整体缩放百分比 80-110，默认 100
     var fontScale: Int? = nil // 待办字体大小百分比 85-130，默认 100
@@ -435,11 +436,11 @@ enum CubeStore {
                 ctx.cgContext.translateBy(x: -size.width / 2, y: -top)
             }
             switch state.lockStyle ?? "classic" {
-            case "week": drawWeek(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
-            case "month": drawMonth(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
-            case "timeline": drawTimeline(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
-            case "cards": drawCards(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
-            default: drawClassic(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
+            case "week": drawWeek(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
+            case "month": drawMonth(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
+            case "timeline": drawTimeline(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
+            case "cards": drawCards(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
+            default: drawClassic(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass, opacity: glassOpacity(state))
             }
         }
     }
@@ -562,28 +563,29 @@ enum CubeStore {
     }
 
     // 液态玻璃面板：半透明填充 + 亮边描边 + 顶部高光；glass=false 时不画
-    static func drawPanel(ctx: UIGraphicsImageRendererContext, rect: CGRect, glass: Bool, radius: CGFloat = 56) {
+    static func glassOpacity(_ state: CubeSharedState) -> CGFloat { CGFloat(min(max(state.glassOpacity ?? 20, 0), 100)) / 100 }
+    static func drawPanel(ctx: UIGraphicsImageRendererContext, rect: CGRect, glass: Bool, radius: CGFloat = 56, opacity: CGFloat = 0.2) {
         guard glass else { return }
         let path = UIBezierPath(roundedRect: rect, cornerRadius: radius)
         ctx.cgContext.saveGState()
         ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 18), blur: 48, color: UIColor(white: 0, alpha: 0.35).cgColor)
-        UIColor(white: 1, alpha: 0.16).setFill()
+        UIColor(white: 1, alpha: opacity * 0.8).setFill()
         path.fill()
         ctx.cgContext.restoreGState()
         // 顶部高光渐变
         ctx.cgContext.saveGState()
         path.addClip()
-        let colors = [UIColor(white: 1, alpha: 0.20).cgColor, UIColor(white: 1, alpha: 0).cgColor]
+        let colors = [UIColor(white: 1, alpha: min(opacity, 1)).cgColor, UIColor(white: 1, alpha: 0).cgColor]
         if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1]) {
             ctx.cgContext.drawLinearGradient(g, start: CGPoint(x: rect.minX, y: rect.minY),
                                              end: CGPoint(x: rect.minX, y: rect.minY + rect.height * 0.45), options: [])
         }
         ctx.cgContext.restoreGState()
-        UIColor(white: 1, alpha: 0.45).setStroke()
+        UIColor(white: 1, alpha: min(opacity * 2.25, 0.95)).setStroke()
         path.lineWidth = 2.5
         path.stroke()
         let inner = UIBezierPath(roundedRect: rect.insetBy(dx: 3, dy: 3), cornerRadius: max(radius - 3, 8))
-        UIColor(white: 1, alpha: 0.14).setStroke()
+        UIColor(white: 1, alpha: opacity * 0.7).setStroke()
         inner.lineWidth = 1.5
         inner.stroke()
     }
@@ -745,7 +747,7 @@ enum CubeStore {
         panelH += (state.cardStats ?? true) ? 61 * f + 30 : 30
         let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
                                height: min(panelH + 36, bottom - top + 60))
-        drawPanel(ctx: ctx, rect: panelRect, glass: glass)
+        drawPanel(ctx: ctx, rect: panelRect, glass: glass, opacity: glassOpacity(state))
 
         var y = top
         let df = DateFormatter(); df.locale = Locale(identifier: "zh_CN"); df.dateFormat = "M月d日 EEEE"
@@ -860,7 +862,7 @@ enum CubeStore {
         let hasMore = weekDayTasks.contains { $0.count > 4 }
         let gridH: CGFloat = 140 * f + (blockRows > 0 ? CGFloat(blockRows) * 104 * f + CGFloat(blockRows - 1) * 12 : 0) + (hasMore ? 52 * f : 0)
         let panelRect = CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 72)
-        drawPanel(ctx: ctx, rect: panelRect, glass: glass)
+        drawPanel(ctx: ctx, rect: panelRect, glass: glass, opacity: glassOpacity(state))
         let wdNames = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
         for i in 0..<7 {
             guard let day = cal.date(byAdding: .day, value: i, to: monday) else { continue }
@@ -939,7 +941,7 @@ enum CubeStore {
         let cellW = (size.width - margin * 2) / 7
         let cellH: CGFloat = 106
         let gridH = CGFloat(rows) * cellH + 156
-        drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 60), glass: glass)
+        drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2, height: gridH + 60), glass: glass, opacity: glassOpacity(state))
         let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
         drawText(monthNames[cal.component(.month, from: now) - 1], x: margin, y: top, width: size.width - margin * 2,
                  font: UIFont(name: "Georgia-Italic", size: 76) ?? UIFont.systemFont(ofSize: 76, weight: .semibold),
@@ -1048,7 +1050,7 @@ enum CubeStore {
         let panelH = 190 + CGFloat(shown.count) * 138 * f + (entries.count > maxRows ? 70 * f : 0) + 36
         let panelBottom = top - 36 + min(panelH, bottom - top + 40)
         drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: top - 36, width: size.width - (margin - 40) * 2,
-                                         height: min(panelH, bottom - top + 40)), glass: glass)
+                                         height: min(panelH, bottom - top + 40)), glass: glass, opacity: glassOpacity(state))
         drawText("任务日程", x: margin, y: top, width: size.width - margin * 2,
                  font: UIFont.systemFont(ofSize: 72, weight: .bold), color: .white, align: .center)
         drawText("一天一天来，不慌", x: margin, y: top + 96, width: size.width - margin * 2,
@@ -1110,7 +1112,7 @@ enum CubeStore {
         let cds = (state.cardCountdown ?? true) ? countdownItems(state) : []
         if !cds.isEmpty {
             let h = 84 * f + CGFloat(cds.count) * 76 * f + 30
-            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: h), glass: glass)
+            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: h), glass: glass, opacity: glassOpacity(state))
             drawText("倒数日", x: margin, y: y, width: 600,
                      font: taskFont(state, 48, weight: .bold), color: UIColor(red: 1, green: 0.85, blue: 0.63, alpha: 1))
             y += 84 * f
@@ -1128,7 +1130,7 @@ enum CubeStore {
             var cats: [String] = []
             for t in visible where !cats.contains(t.category) { cats.append(t.category) }
             if cats.isEmpty {
-                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 180 * f), glass: glass)
+                drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 180 * f), glass: glass, opacity: glassOpacity(state))
                 drawText("今天没有待办，休息一下", x: margin, y: y + 28 * f, width: size.width - margin * 2,
                          font: taskFont(state, 52, weight: .medium), color: taskColor(state, alpha: 0.85), align: .center)
                 y += 200 * f
@@ -1139,7 +1141,7 @@ enum CubeStore {
                 let shown = limit > 0 ? Array(items.prefix(limit)) : items
                 let h = 92 * f + CGFloat(shown.count) * 96 * f + (shown.count < items.count ? 60 * f : 0) + 36
                 drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2,
-                                                 height: min(h, bottom - y + 30)), glass: glass)
+                                                 height: min(h, bottom - y + 30)), glass: glass, opacity: glassOpacity(state))
                 let color = catColor(state, cat)
                 ctx.cgContext.setFillColor(color.cgColor)
                 ctx.cgContext.fillEllipse(in: CGRect(x: margin, y: y + 18 * f, width: 24 * f, height: 24 * f))
@@ -1174,7 +1176,7 @@ enum CubeStore {
             let shown = Array(weekTasks.prefix(5))
             let h = 92 * f + CGFloat(shown.count) * 84 * f + 36
             drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2,
-                                             height: min(h, bottom - y + 30)), glass: glass)
+                                             height: min(h, bottom - y + 30)), glass: glass, opacity: glassOpacity(state))
             drawText("本周安排", x: margin, y: y, width: 700,
                      font: taskFont(state, 54, weight: .bold), color: taskColor(state))
             y += 92 * f
@@ -1195,7 +1197,7 @@ enum CubeStore {
             y += 62
         }
         if lockNoteText(state) != nil && y <= bottom - 200 * f {
-            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 170 * f), glass: glass)
+            drawPanel(ctx: ctx, rect: CGRect(x: margin - 40, y: y - 30, width: size.width - (margin - 40) * 2, height: 170 * f), glass: glass, opacity: glassOpacity(state))
             drawText("便签", x: margin, y: y, width: 600,
                      font: taskFont(state, 48, weight: .bold), color: UIColor(red: 1, green: 0.93, blue: 0.75, alpha: 1))
             drawNoteLine(state: state, margin: margin, y: y + 76 * f, width: size.width - margin * 2)
