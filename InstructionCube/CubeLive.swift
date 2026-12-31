@@ -586,3 +586,48 @@ final class CubeLivePickerDelegate: NSObject, PHPickerViewControllerDelegate {
 extension CubeLive {
     static func saveSourcePublic(from tempURL: URL) throws -> URL { try saveSource(from: tempURL) }
 }
+
+// MARK: - 上传图片换背景（1.8.25）：选静态图回传 JS 裁剪页拖动缩放
+enum CubeBgPicker {
+    private static var delegate: CubeBgPickerDelegate?
+    static func pick(from presenter: UIViewController, completion: @escaping (Result<String, CubeLiveError>) -> Void) {
+        var config = PHPickerConfiguration(photoLibrary: .shared())
+        config.filter = .images
+        config.selectionLimit = 1
+        config.preferredAssetRepresentationMode = .current
+        let picker = PHPickerViewController(configuration: config)
+        let d = CubeBgPickerDelegate { result in delegate = nil; completion(result) }
+        delegate = d
+        picker.delegate = d
+        let keyWindow = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first { $0.isKeyWindow }
+        var top: UIViewController? = keyWindow?.rootViewController ?? presenter.view.window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        guard let host = top else { completion(.failure(CubeLiveError(message: "相册打不开，重启 App 再试"))); delegate = nil; return }
+        host.present(picker, animated: true, completion: nil)
+    }
+}
+
+final class CubeBgPickerDelegate: NSObject, PHPickerViewControllerDelegate {
+    let completion: (Result<String, CubeLiveError>) -> Void
+    init(completion: @escaping (Result<String, CubeLiveError>) -> Void) { self.completion = completion }
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider else { completion(.failure(CubeLiveError(message: "没选图片"))); return }
+        provider.loadObject(ofClass: UIImage.self) { [completion] object, _ in
+            DispatchQueue.main.async {
+                guard let image = object as? UIImage else { completion(.failure(CubeLiveError(message: "这张图读不了，换一张试试"))); return }
+                var img = image
+                let maxSide: CGFloat = 1800
+                let longest = max(image.size.width, image.size.height)
+                if longest > maxSide {
+                    let scale = maxSide / longest
+                    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                    img = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+                }
+                guard let data = img.jpegData(compressionQuality: 0.85) else { completion(.failure(CubeLiveError(message: "这张图读不了，换一张试试"))); return }
+                completion(.success("data:image/jpeg;base64," + data.base64EncodedString()))
+            }
+        }
+    }
+}

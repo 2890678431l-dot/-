@@ -100,6 +100,31 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
             }
             return
         }
+        if kind == "pickBg" {
+            CubeBgPicker.pick(from: self) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    switch result {
+                    case .success(let uri):
+                        self.webView.evaluateJavaScript("window.cubeBgPicked && window.cubeBgPicked('\(uri)')", completionHandler: nil)
+                    case .failure(let error):
+                        self.webView.evaluateJavaScript("window.cubeLiveError && window.cubeLiveError('\(self.jsEscape(error.message))')", completionHandler: nil)
+                    }
+                }
+            }
+            return
+        }
+        if kind.hasPrefix("setBg:") {
+            let b64 = String(kind.dropFirst(6))
+            if let data = Data(base64Encoded: b64), let img = UIImage(data: data), CubeStore.setBackground(img) {
+                var state = CubeStore.load(); state.wallpaperPreset = "custom"; CubeStore.save(state)
+                let thumb = CubeStore.backgroundThumbnailDataURI() ?? ""
+                webView.evaluateJavaScript("window.cubeBgDone && window.cubeBgDone('\(thumb)')", completionHandler: nil)
+            } else {
+                webView.evaluateJavaScript("window.cubeLiveError && window.cubeLiveError('背景存不了，换一张图试试')", completionHandler: nil)
+            }
+            return
+        }
         if kind == "generateLive" {
             CubeLive.generate(progress: { [weak self] message in
                 DispatchQueue.main.async {
