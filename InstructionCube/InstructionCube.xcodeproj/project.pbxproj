@@ -15,6 +15,7 @@
 		B1B2C3D4E5F6000000000002 /* CubeWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000010 /* CubeWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C1B2C3D4E5F6000000000001 /* CubeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2C3D4E5F6000000000011 /* CubeStore.swift */; };
 		C1B2C3D4E5F6000000000002 /* CubeIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2C3D4E5F6000000000012 /* CubeIntents.swift */; };
+		C1B2C3D4E5F6000000000003 /* CubeLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2C3D4E5F6000000000013 /* CubeLive.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +33,7 @@
 		B1B2C3D4E5F6000000000014 /* InstructionCube.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = InstructionCube.entitlements; sourceTree = "<group>"; };
 		C1B2C3D4E5F6000000000011 /* CubeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeStore.swift; sourceTree = "<group>"; };
 		C1B2C3D4E5F6000000000012 /* CubeIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeIntents.swift; sourceTree = "<group>"; };
+		C1B2C3D4E5F6000000000013 /* CubeLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeLive.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -84,6 +86,7 @@
 				A1B2C3D4E5F6000000000008 /* ViewController.swift */,
 				C1B2C3D4E5F6000000000011 /* CubeStore.swift */,
 				C1B2C3D4E5F6000000000012 /* CubeIntents.swift */,
+				C1B2C3D4E5F6000000000013 /* CubeLive.swift */,
 				A1B2C3D4E5F6000000000010 /* index.html */,
 				A1B2C3D4E5F6000000000011 /* Assets.xcassets */,
 				A1B2C3D4E5F6000000000009 /* Info.plist */,
@@ -207,6 +210,7 @@
 				A1B2C3D4E5F6000000000014 /* ViewController.swift in Sources */,
 				C1B2C3D4E5F6000000000001 /* CubeStore.swift in Sources */,
 				C1B2C3D4E5F6000000000002 /* CubeIntents.swift in Sources */,
+				C1B2C3D4E5F6000000000003 /* CubeLive.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -294,7 +298,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.17;
+				MARKETING_VERSION = 1.8.18;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -317,7 +321,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.17;
+				MARKETING_VERSION = 1.8.18;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -340,7 +344,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.17;
+				MARKETING_VERSION = 1.8.18;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios.CubeWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -364,7 +368,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.17;
+				MARKETING_VERSION = 1.8.18;
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhilingmofang.ios.CubeWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

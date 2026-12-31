@@ -39,6 +39,11 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
                                       injectionTime: .atDocumentStart, forMainFrameOnly: true)
             ucc.addUserScript(script)
         }
+        let liveThumb = CubeLive.coverThumbnailDataURI() ?? ""
+        let liveScript = WKUserScript(
+            source: "window.__cubeLive = {selected: \(CubeLive.hasSource()), thumb: \"\(liveThumb)\"};",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        ucc.addUserScript(liveScript)
         config.userContentController = ucc
 
         webView = WKWebView(frame: view.bounds, configuration: config)
@@ -60,6 +65,12 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
         }
     }
 
+    private func jsEscape(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "\n", with: " ")
+    }
+
     // JS: window.webkit.messageHandlers.cube.postMessage(kind)
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
@@ -71,6 +82,44 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
                let state = try? JSONDecoder().decode(CubeSharedState.self, from: data) {
                 CubeStore.save(state)
             }
+            return
+        }
+        if kind == "pickLive" {
+            CubeLive.pick(from: self) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    switch result {
+                    case .success(let thumb):
+                        self.webView.evaluateJavaScript(
+                            "window.cubeLivePicked && window.cubeLivePicked('\(thumb)')", completionHandler: nil)
+                    case .failure(let error):
+                        self.webView.evaluateJavaScript(
+                            "window.cubeLiveError && window.cubeLiveError('\(self.jsEscape(error.message))')", completionHandler: nil)
+                    }
+                }
+            }
+            return
+        }
+        if kind == "generateLive" {
+            CubeLive.generate(progress: { [weak self] message in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.webView.evaluateJavaScript(
+                        "window.cubeLiveProgress && window.cubeLiveProgress('\(self.jsEscape(message))')", completionHandler: nil)
+                }
+            }, completion: { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    switch result {
+                    case .success(let message):
+                        self.webView.evaluateJavaScript(
+                            "window.cubeLiveDone && window.cubeLiveDone('\(self.jsEscape(message))')", completionHandler: nil)
+                    case .failure(let error):
+                        self.webView.evaluateJavaScript(
+                            "window.cubeLiveError && window.cubeLiveError('\(self.jsEscape(error.message))')", completionHandler: nil)
+                    }
+                }
+            })
             return
         }
         if kind == "refreshLock" {

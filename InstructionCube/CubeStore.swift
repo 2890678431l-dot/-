@@ -412,6 +412,43 @@ enum CubeStore {
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { ctx in
             drawBackground(ctx: ctx, size: size, state: state)
+            drawTaskLayer(ctx: ctx, size: size, state: state)
+        }
+    }
+
+    // 只绘待办层（透明底）：Live 动图逐帧合成时叠在每一帧上，主题/玻璃/字体/位置设置照常
+    static func taskLayerImage(size: CGSize = CGSize(width: 1290, height: 2796)) -> UIImage {
+        let state = load()
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.image { ctx in
+            drawTaskLayer(ctx: ctx, size: size, state: state)
+        }
+    }
+
+    // 动图一帧 + 暗罩 + 待办层，合成一帧完整壁纸
+    static func liveFrameImage(frame: UIImage, overlay: UIImage, size: CGSize) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            let scale = max(size.width / frame.size.width, size.height / frame.size.height)
+            let w = frame.size.width * scale, h = frame.size.height * scale
+            frame.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+            drawPhotoDarkGradient(ctx: ctx, size: size)
+            overlay.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    // 照片/动图背景上的下半部暗罩，保证白色文字和玻璃卡看得清
+    static func drawPhotoDarkGradient(ctx: UIGraphicsImageRendererContext, size: CGSize) {
+        let colors = [UIColor(white: 0, alpha: 0).cgColor,
+                      UIColor(white: 0, alpha: 0.18).cgColor,
+                      UIColor(white: 0, alpha: 0.45).cgColor]
+        let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.55, 1])!
+        ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+    }
+
+    static func drawTaskLayer(ctx: UIGraphicsImageRendererContext, size: CGSize, state: CubeSharedState) {
             let glass = state.glassBorder ?? true
             if isPresetWallpaper(state) {
                 // 亮色预设壁纸：文字加柔和阴影保证可读
@@ -442,7 +479,6 @@ enum CubeStore {
             case "cards": drawCards(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
             default: drawClassic(ctx: ctx, state: state, size: size, margin: margin, top: top, bottom: bottom, glass: glass)
             }
-        }
     }
 
     static func isPresetWallpaper(_ state: CubeSharedState) -> Bool {
@@ -464,11 +500,7 @@ enum CubeStore {
             let scale = max(size.width / bg.size.width, size.height / bg.size.height)
             let w = bg.size.width * scale, h = bg.size.height * scale
             bg.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
-            let colors = [UIColor(white: 0, alpha: 0).cgColor,
-                          UIColor(white: 0, alpha: 0.18).cgColor,
-                          UIColor(white: 0, alpha: 0.45).cgColor]
-            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.55, 1])!
-            ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            drawPhotoDarkGradient(ctx: ctx, size: size)
         } else {
             let colors = [UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1).cgColor,
                           UIColor(red: 0.10, green: 0.08, blue: 0.16, alpha: 1).cgColor]
