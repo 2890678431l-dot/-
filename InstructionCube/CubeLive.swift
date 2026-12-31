@@ -22,7 +22,12 @@ enum CubeLive {
     // MARK: - 源文件（App Group 容器，统一存成 MOV）
 
     static func sourceURL() -> URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CubeStore.suite)?
+        // 证书不支持 App Group 时容器为 nil（真机已踩），动图源只在主 App 用，
+        // 退到 App 自己的 Documents 存，不影响生成。
+        if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: CubeStore.suite) {
+            return group.appendingPathComponent("cube-live-source.mov")
+        }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
             .appendingPathComponent("cube-live-source.mov")
     }
 
@@ -34,7 +39,7 @@ enum CubeLive {
     }
 
     private static func saveSource(from tempURL: URL) throws -> URL {
-        guard let dest = sourceURL() else { throw CubeLiveError(message: "存不了动图：App Group 容器不可用，检查证书是否支持 App Group") }
+        guard let dest = sourceURL() else { throw CubeLiveError(message: "存不了动图，重启 App 再试") }
         let fm = FileManager.default
         if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
         try fm.copyItem(at: tempURL, to: dest)
