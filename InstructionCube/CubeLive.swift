@@ -47,7 +47,7 @@ enum CubeLive {
 
     static func pick(from presenter: UIViewController,
                      completion: @escaping (Result<String, CubeLiveError>) -> Void) {
-        var config = PHPickerConfiguration()
+        var config = PHPickerConfiguration(photoLibrary: .shared())
         config.filter = .any(of: [.videos, .livePhotos, .images])
         config.selectionLimit = 1
         config.preferredAssetRepresentationMode = .current
@@ -451,13 +451,13 @@ final class CubeLivePickerDelegate: NSObject, PHPickerViewControllerDelegate {
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true, completion: nil)
-        guard let provider = results.first?.itemProvider else {
+        guard let result = results.first else {
             completion(.failure(CubeLiveError(message: "没选动图")))
             return
         }
         Task {
             do {
-                let source = try await loadSource(provider: provider)
+                let source = try await loadSource(result: result)
                 let thumb = try await CubeLive.finishPick(source: source)
                 completion(.success(thumb))
             } catch let e as CubeLiveError {
@@ -468,9 +468,55 @@ final class CubeLivePickerDelegate: NSObject, PHPickerViewControllerDelegate {
         }
     }
 
-    private func loadSource(provider: NSItemProvider) async throws -> URL {
+    private func loadFromAsset(identifier: String) async throws -> URL? {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        guard status == .authorized || status == .limited else { return nil }
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else { return nil }
+        let resources = PHAssetResource.assetResources(for: asset)
+        // 实况照片取 pairedVideo，普通视频取 video
+        if let resource = resources.first(where: { $0.type == .pairedVideo })
+            ?? resources.first(where: { $0.type == .video }) {
+            let tmp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("cube-live-pick-\(UUID().uuidString).mov")
+            let options = PHAssetResourceRequestOptions()
+            options.isNetworkAccessAllowed = true
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                PHAssetResourceManager.default().writeData(for: resource, toFile: tmp, options: options) { error in
+                    if let error = error { cont.resume(throwing: error) } else { cont.resume() }
+                }
+            }
+            return try CubeLive.saveSourcePublic(from: tmp)
+        }
+        // GIF：photo 资源且类型是 gif
+        if let resource = resources.first(where: { $0.type == .photo }),
+           UTType(resource.uniformTypeIdentifier)?.conforms(to: .gif) == true {
+            var data = Data()
+            let options = PHAssetResourceRequestOptions()
+            options.isNetworkAccessAllowed = true
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                PHAssetResourceManager.default().requestData(for: resource, options: options,
+                    dataReceivedHandler: { data.append($0) },
+                    completionHandler: { error in
+                        if let error = error { cont.resume(throwing: error) } else { cont.resume() }
+                    })
+            }
+            let mov = try await CubeLive.convertGIF(data: data)
+            return try CubeLive.saveSourcePublic(from: mov)
+        }
+        return nil
+    }
+
+    private func loadSource(result: PHPickerResult) async throws -> URL {
+        let provider = result.itemProvider
+        // 0) 优先按 assetIdentifier 直接取 PHAsset 资源。
+        // 实况照片在 filter 含 images 时，itemProvider 可能只暴露静态图类型，
+        // hasItemConformingToTypeIdentifier(livePhoto) 会判 false（真机已踩）。
+        if let assetId = result.assetIdentifier {
+            if let url = try await loadFromAsset(identifier: assetId) { return url }
+        }
         // 1) Live Photo：取 paired video 资源
-        if provider.hasItemConformingToTypeIdentifier(UTType.livePhoto.identifier) {
+        if provider.canLoadObject(ofClass: PHLivePhoto.self)
+            || provider.hasItemConformingToTypeIdentifier(UTType.livePhoto.identifier) {
             let livePhoto: PHLivePhoto = try await withCheckedThrowingContinuation { cont in
                 provider.loadObject(ofClass: PHLivePhoto.self) { object, error in
                     if let live = object as? PHLivePhoto { cont.resume(returning: live) }

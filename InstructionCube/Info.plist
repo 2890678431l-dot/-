@@ -41,6 +41,8 @@
 	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>读取你选的视频、GIF 或实况照片，生成 Live 动图壁纸</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>把生成的Live动图壁纸保存到相册，方便你手动设为锁屏壁纸</string>
 	<key>UIFileSharingEnabled</key>
