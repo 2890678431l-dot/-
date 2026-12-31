@@ -267,7 +267,7 @@ enum CubeLive {
         }
         let props: [String: Any] = [
             kCGImageDestinationLossyCompressionQuality as String: 0.9,
-            kCGImagePropertyMakerAppleDictionary as String: [17: identifier]
+            kCGImagePropertyMakerAppleDictionary as String: ["17": identifier]
         ]
         CGImageDestinationAddImage(dest, cgImage, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw CubeLiveError(message: "封面图写不出来") }
@@ -285,7 +285,8 @@ enum CubeLive {
                 if success, let id = placeholderId {
                     cont.resume(returning: id)
                 } else {
-                    cont.resume(throwing: CubeLiveError(message: "存相册失败：\(error?.localizedDescription ?? "未知原因")"))
+                    let ns = error as NSError?
+                    cont.resume(throwing: CubeLiveError(message: "存相册失败（\(ns?.domain ?? "?") \(ns?.code ?? 0)）：\(error?.localizedDescription ?? "未知原因")"))
                 }
             })
         }
@@ -323,6 +324,8 @@ enum CubeLive {
         if let identifier = contentIdentifier {
             let item = AVMutableMetadataItem()
             item.identifier = .quickTimeMetadataContentIdentifier
+            item.keySpace = .quickTimeMetadata
+            item.key = "com.apple.quicktime.content.identifier" as NSString
             item.dataType = kCMMetadataBaseDataType_UTF8 as String
             item.value = identifier as NSString
             writer.metadata = [item]
