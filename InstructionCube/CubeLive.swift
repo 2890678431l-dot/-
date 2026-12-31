@@ -58,9 +58,21 @@ enum CubeLive {
         }
         pickerDelegate = delegate
         picker.delegate = delegate
-        var top: UIViewController = presenter.view.window?.rootViewController ?? presenter
-        while let presented = top.presentedViewController { top = presented }
-        top.present(picker, animated: true, completion: nil)
+        // 注意：webVC 本身不在视图层级里（只有它的 webView 被挂到 tab 页上），
+        // 从 presenter 直接 present 会静默失败。必须从 key window 的 root 一路找到最顶层再弹。
+        let keyWindow = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+        var top: UIViewController? = keyWindow?.rootViewController
+            ?? presenter.view.window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        guard let host = top else {
+            completion(.failure(CubeLiveError(message: "相册打不开，重启 App 再试")))
+            pickerDelegate = nil
+            return
+        }
+        host.present(picker, animated: true, completion: nil)
     }
 
     // 选好后：抽封面帧设为自定义背景，返回封面缩略图 data URI 给发现页预览
